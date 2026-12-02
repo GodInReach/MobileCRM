@@ -1,9 +1,12 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { User, AuthContextType } from '../types';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { User, AuthContextType, GeoLocationOption } from '../types';
 import {
   loginApi,
   getCurrentUserApi,
   fetchGeoLocationsApi,
+  getGeoLocationId,
+  getGeoLocationDisplayName,
+  resolveCountryFromMap,
   LoginResponse,
 } from '../services/api';
 
@@ -17,41 +20,50 @@ function parseNumericCsv(raw?: unknown): number[] {
     .filter(num => !Number.isNaN(num));
 }
 
-function resolveAgentForLocation(
+export function resolveAuthorizedAgentsForLocation(
   locationAgentMap: string | undefined,
   geoLocationId: number | undefined,
   agentIds: number[],
-): number | undefined {
-  if (locationAgentMap && geoLocationId !== undefined) {
+): { agentId: number | undefined; authorizedAgentIds: number[] } {
+  if (geoLocationId === undefined) {
+    return { agentId: undefined, authorizedAgentIds: [] };
+  }
+
+  if (locationAgentMap && locationAgentMap.trim()) {
+    const matchedForLocation: number[] = [];
+    const seen = new Set<number>();
     const pairs = locationAgentMap.split(',');
+
     for (const pair of pairs) {
       const [locStr, agStr] = pair.split(':');
-      if (parseInt(locStr, 10) === geoLocationId) {
-        const parsed = parseInt(agStr, 10);
-        if (!Number.isNaN(parsed)) {
-          return parsed;
+      if (parseInt(locStr, 10) !== geoLocationId || !agStr) {
+        continue;
+      }
+      const agentParts = agStr.split(/[|;]/);
+      for (const part of agentParts) {
+        const parsed = parseInt(part.trim(), 10);
+        if (!Number.isNaN(parsed) && !seen.has(parsed)) {
+          seen.add(parsed);
+          matchedForLocation.push(parsed);
         }
       }
     }
-  }
-  return agentIds.length > 0 ? agentIds[0] : undefined;
-}
 
-function resolveCountryFromMap(
-  countryMap: string | undefined,
-  geoLocationId: number | undefined,
-): string | undefined {
-  if (!countryMap || geoLocationId === undefined) {
-    return undefined;
+    const authorized =
+      agentIds.length > 0
+        ? matchedForLocation.filter(id => agentIds.includes(id))
+        : matchedForLocation;
+
+    return {
+      agentId: authorized.length > 0 ? authorized[0] : undefined,
+      authorizedAgentIds: authorized,
+    };
   }
-  const entries = countryMap.split(',');
-  for (const entry of entries) {
-    const parts = entry.split(':');
-    if (parseInt(parts[0], 10) === geoLocationId && parts[2]) {
-      return parts[2].trim();
-    }
-  }
-  return undefined;
+
+  return {
+    agentId: agentIds.length > 0 ? agentIds[0] : undefined,
+    authorizedAgentIds: [...agentIds],
+  };
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -64,6 +76,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
 
   const clearError = useCallback(() => {
     setError(null);
@@ -119,7 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       const locationAgentMap = (resUser.location_agent_map ||
         resUser.locationAgentMap) as string | undefined;
-      const agentId = resolveAgentForLocation(
+      const { agentId, authorizedAgentIds } = resolveAuthorizedAgentsForLocation(
         locationAgentMap,
         geoLocationId,
         agentIds,
@@ -138,26 +152,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         (geoLocationId ? `Location #${geoLocationId}` : 'N/A');
       let branchName =
         (resUser.branch as string) ||
+        countryName ||
         (resUser.role ? String(resUser.role).toUpperCase() : 'GREEN GLOBAL');
 
       // Resolve actual GeoLocation name from backend if tenantId is available
       if (tenantId && geoLocationId !== undefined) {
-        const locations = await fetchGeoLocationsApi(tenantId, authToken);
-        const match = locations.find(
-          loc => (loc.Id ?? loc.id) === geoLocationId,
-        );
-        if (match) {
-          locationName = String(
-            match.LocationName ||
-              match.Name ||
-              match.name ||
-              match.Description ||
-              match.Code ||
-              locationName,
+        try {
+          const locations = await fetchGeoLocationsApi(tenantId, authToken);
+          const match = locations.find(
+            loc => getGeoLocationId(loc) === geoLocationId,
           );
-          if (match.CountryName) {
-            branchName = String(match.CountryName);
+          if (match) {
+            locationName = getGeoLocationDisplayName(match, geoLocationId);
+            if (match.CountryName) {
+              branchName = String(match.CountryName);
+            }
           }
+        } catch {
+          // Non-fatal if geo-location lookup fails during login
         }
       }
 
@@ -182,6 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         geoLocationCountryMap,
         agentId,
         agentIds,
+        authorizedAgentIds,
         locationAgentMap,
         role: resUser.role as string | undefined,
         roleId: (resUser.role_id ?? resUser.roleId ?? res.roleId) as
@@ -206,28 +219,67 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const setActiveGeoLocation = useCallback((newGeoLocationId: number) => {
-    setUser(prev => {
-      if (!prev) {
-        return prev;
+  const setActiveGeoLocation = useCallback(
+    (
+      newGeoLocationId: number,
+      locationOption?: GeoLocationOption | string,
+    ): boolean => {
+      const current = userRef.current;
+      if (!current || !isLoggedIn || Number.isNaN(newGeoLocationId)) {
+        return false;
       }
-      const nextAgentId = resolveAgentForLocation(
-        prev.locationAgentMap,
+
+      const allowedIds = current.geoLocationIds || [];
+      if (!allowedIds.includes(newGeoLocationId)) {
+        return false;
+      }
+
+      const { agentId: nextAgentId, authorizedAgentIds } =
+        resolveAuthorizedAgentsForLocation(
+          current.locationAgentMap,
+          newGeoLocationId,
+          current.agentIds || [],
+        );
+
+      const resolvedCountryFromMap = resolveCountryFromMap(
+        current.geoLocationCountryMap,
         newGeoLocationId,
-        prev.agentIds || [],
       );
-      const nextCountry = resolveCountryFromMap(
-        prev.geoLocationCountryMap,
-        newGeoLocationId,
-      );
-      return {
-        ...prev,
+      const optionCountry =
+        typeof locationOption === 'object' && locationOption?.countryName
+          ? locationOption.countryName
+          : undefined;
+      const nextCountry = resolvedCountryFromMap || optionCountry;
+
+      const explicitName =
+        typeof locationOption === 'string'
+          ? locationOption.trim()
+          : typeof locationOption === 'object'
+          ? locationOption?.name?.trim()
+          : undefined;
+
+      const nextLocationName =
+        explicitName ||
+        nextCountry ||
+        `Location #${newGeoLocationId}`;
+
+      const nextUser: User = {
+        ...current,
         geoLocationId: newGeoLocationId,
         agentId: nextAgentId,
-        location: nextCountry || prev.location,
+        authorizedAgentIds,
+        location: nextLocationName,
+        branch:
+          nextCountry ||
+          (current.role ? String(current.role).toUpperCase() : current.branch),
       };
-    });
-  }, []);
+
+      userRef.current = nextUser;
+      setUser(nextUser);
+      return true;
+    },
+    [isLoggedIn],
+  );
 
   const logout = () => {
     setUser(null);

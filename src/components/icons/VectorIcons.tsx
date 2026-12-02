@@ -827,6 +827,47 @@ export const ClipboardCheckIcon: React.FC<IconProps> = ({ size = 18, color = '#F
   );
 };
 
+/**
+ * Logout / Sign Out Door-Arrow Icon
+ */
+export const LogoutIcon: React.FC<IconProps> = ({ size = 16, color = '#EF4444' }) => {
+  return (
+    <View style={{ width: size, height: size, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: size * 0.55,
+          height: size * 0.8,
+          borderTopWidth: 1.6,
+          borderBottomWidth: 1.6,
+          borderLeftWidth: 1.6,
+          borderColor: color,
+          borderTopLeftRadius: 2.5,
+          borderBottomLeftRadius: 2.5,
+        }}
+      />
+      <View
+        style={{
+          width: size * 0.45,
+          height: 1.6,
+          backgroundColor: color,
+          marginLeft: -size * 0.2,
+        }}
+      />
+      <View
+        style={{
+          width: size * 0.28,
+          height: size * 0.28,
+          borderTopWidth: 1.6,
+          borderRightWidth: 1.6,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }],
+          marginLeft: -size * 0.24,
+        }}
+      />
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   porthole: {
     width: 4,

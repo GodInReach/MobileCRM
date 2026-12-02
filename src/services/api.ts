@@ -1,4 +1,5 @@
 import { cipherService } from './cipherService';
+import { GeoLocationOption } from '../types';
 
 export const API_BASE_URL =
   'https://ggt-api.icyforest-a77494ac.southeastasia.azurecontainerapps.io';
@@ -149,41 +150,222 @@ export async function refreshTokenApi(
 export interface GeoLocationItem {
   Id?: number;
   id?: number;
+  GeoLocationId?: number;
+  geoLocationId?: number;
+  GeoLocationName?: string;
+  GeoLocationCode?: string;
   Name?: string;
   name?: string;
   LocationName?: string;
   Description?: string;
   Code?: string;
   CountryName?: string;
+  CountryDescription?: string;
+  countryName?: string;
+  Country?: string;
   [key: string]: unknown;
 }
 
+export function getGeoLocationId(item: GeoLocationItem): number | undefined {
+  const raw: unknown =
+    item.Id ?? item.id ?? item.GeoLocationId ?? item.geoLocationId;
+  if (typeof raw === 'number' && !Number.isNaN(raw)) {
+    return raw;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = parseInt(raw.trim(), 10);
+    return Number.isNaN(parsed) ? undefined : parsed;
+  }
+  return undefined;
+}
+
+export function getGeoLocationDisplayName(
+  item: GeoLocationItem,
+  fallbackId?: number,
+): string {
+  const rawName =
+    item.GeoLocationName ||
+    item.LocationName ||
+    item.Name ||
+    item.name ||
+    item.Description ||
+    item.GeoLocationCode ||
+    item.Code;
+  if (typeof rawName === 'string' && rawName.trim()) {
+    return rawName.trim();
+  }
+  return fallbackId !== undefined ? `Location #${fallbackId}` : 'Unknown Location';
+}
+
+export function resolveCountryFromMap(
+  countryMap: string | undefined,
+  geoLocationId: number | undefined,
+): string | undefined {
+  if (!countryMap || geoLocationId === undefined) {
+    return undefined;
+  }
+  const entries = countryMap.split(',');
+  for (const entry of entries) {
+    const parts = entry.split(':');
+    if (parseInt(parts[0], 10) !== geoLocationId) {
+      continue;
+    }
+    if (parts[2] && parts[2].trim()) {
+      return parts[2].trim();
+    }
+    if (
+      parts.length === 2 &&
+      parts[1] &&
+      parts[1].trim() &&
+      Number.isNaN(Number(parts[1].trim()))
+    ) {
+      return parts[1].trim();
+    }
+  }
+  return undefined;
+}
+
 /**
- * Fetches geo-locations for the given tenant using GET /api/geoLocation/getAll/{tenantId}.
+ * Fetches active geo-locations for the given tenant using POST /api/shared/getActiveGeoLocations.
+ * Throws an Error on network or HTTP failures so callers can render error states.
  */
 export async function fetchGeoLocationsApi(
   tenantId: string,
   token?: string | null,
 ): Promise<GeoLocationItem[]> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
   try {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    const response = await fetch(
-      `${API_BASE_URL}/api/geoLocation/getAll/${encodeURIComponent(tenantId)}`,
+    response = await fetch(
+      `${API_BASE_URL}/api/shared/getActiveGeoLocations`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ tenantId, page: 1, pageSize: 200 }),
+      },
+    );
+  } catch {
+    throw new Error(
+      'Unable to reach the server. Please check your internet connection and try again.',
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(`Failed to load locations (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json();
+  if (Array.isArray(data)) {
+    return data as GeoLocationItem[];
+  }
+  if (data && Array.isArray((data as Record<string, unknown>).data)) {
+    return (data as Record<string, unknown>).data as GeoLocationItem[];
+  }
+  return [];
+}
+
+/**
+ * Fetches locations assigned to a user via GET /api/users/locations/{userId}.
+ */
+export async function fetchUserLocationsApi(
+  userId: string,
+  token?: string | null,
+): Promise<GeoLocationItem[]> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/api/users/locations/${encodeURIComponent(userId)}`,
       { method: 'GET', headers },
     );
-    if (!response.ok) {
-      return [];
-    }
-    const data = await response.json();
-    return Array.isArray(data) ? (data as GeoLocationItem[]) : [];
   } catch {
+    throw new Error(
+      'Unable to reach the server. Please check your internet connection and try again.',
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(`Failed to load locations (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json();
+  if (Array.isArray(data)) {
+    return data as GeoLocationItem[];
+  }
+  if (data && Array.isArray((data as Record<string, unknown>).Locations)) {
+    return (data as Record<string, unknown>).Locations as GeoLocationItem[];
+  }
+  if (data && Array.isArray((data as Record<string, unknown>).data)) {
+    return (data as Record<string, unknown>).data as GeoLocationItem[];
+  }
+  return [];
+}
+
+/**
+ * Fetches user-accessible geo-locations and strictly filters them against the
+ * authenticated user's assigned geo_location_ids.
+ */
+export async function fetchAuthorizedUserLocationsApi(params: {
+  tenantId: string;
+  userId?: string;
+  geoLocationIds: number[];
+  token?: string | null;
+  geoLocationCountryMap?: string;
+}): Promise<GeoLocationOption[]> {
+  const { tenantId, userId, geoLocationIds, token, geoLocationCountryMap } = params;
+  if (!tenantId || !Array.isArray(geoLocationIds) || geoLocationIds.length === 0) {
     return [];
   }
+
+  let rawLocations: GeoLocationItem[] = [];
+  if (userId) {
+    rawLocations = await fetchUserLocationsApi(userId, token);
+  }
+  if (rawLocations.length === 0) {
+    rawLocations = await fetchGeoLocationsApi(tenantId, token);
+  }
+
+  const allowedIds = new Set(geoLocationIds);
+  const seen = new Set<number>();
+  const authorized: GeoLocationOption[] = [];
+
+  for (const item of rawLocations) {
+    const id = getGeoLocationId(item);
+    if (id === undefined || !allowedIds.has(id) || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const countryFromItem =
+      item.CountryName ||
+      item.CountryDescription ||
+      item.countryName ||
+      item.Country;
+    const countryName =
+      (typeof countryFromItem === 'string' && countryFromItem.trim()) ||
+      resolveCountryFromMap(geoLocationCountryMap, id);
+
+    const codeVal = item.GeoLocationCode || item.Code;
+    authorized.push({
+      id,
+      name: getGeoLocationDisplayName(item, id),
+      code: typeof codeVal === 'string' && codeVal.trim() ? codeVal.trim() : undefined,
+      countryName,
+    });
+  }
+
+  return authorized;
 }
 
 export async function fetchSessionConfig(): Promise<SessionConfig> {

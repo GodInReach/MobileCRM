@@ -9,16 +9,32 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import { images } from '../../../assets/images';
-import { InfoIcon, ChevronUpIcon, ChevronDownIcon } from '../../../components/icons/VectorIcons';
+import {
+  InfoIcon,
+  ChevronUpIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  PinIcon,
+  LogoutIcon,
+} from '../../../components/icons/VectorIcons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../../theme';
 import { useAuth } from '../../../context/AuthContext';
+import { ChangeLocationModal } from './ChangeLocationModal';
 
 export const UserProfileCard: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user, isLoggedIn, logout } = useAuth();
   const [menuVisible, setMenuVisible] = useState(false);
+  const [locationModalVisible, setLocationModalVisible] = useState(false);
 
   const displayName = user?.name || 'User';
   const displayEmail = user?.email || '';
+
+  const handleOpenChangeLocation = () => {
+    setMenuVisible(false);
+    if (isLoggedIn && user) {
+      setLocationModalVisible(true);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -43,6 +59,7 @@ export const UserProfileCard: React.FC = () => {
         {/* Action Controls */}
         <View style={styles.actionsContainer}>
           <TouchableOpacity
+            testID="profile-menu-info-btn"
             style={styles.actionBtn}
             onPress={() => setMenuVisible(true)}
             activeOpacity={0.7}
@@ -50,6 +67,7 @@ export const UserProfileCard: React.FC = () => {
             <InfoIcon size={16} color={colors.textMuted} />
           </TouchableOpacity>
           <TouchableOpacity
+            testID="profile-menu-toggle-btn"
             style={styles.actionBtn}
             onPress={() => setMenuVisible(!menuVisible)}
             activeOpacity={0.7}
@@ -80,20 +98,42 @@ export const UserProfileCard: React.FC = () => {
                 </View>
                 <View style={styles.divider} />
                 <TouchableOpacity
-                  style={styles.menuItem}
+                  testID="change-location-menu-item"
+                  style={styles.menuItemRow}
+                  onPress={handleOpenChangeLocation}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.menuItemLeft}>
+                    <PinIcon size={16} color={colors.textSecondary} />
+                    <Text style={styles.menuItemText}>Change Location</Text>
+                  </View>
+                  <ChevronRightIcon size={12} color={colors.textPlaceholder} />
+                </TouchableOpacity>
+                <View style={styles.divider} />
+                <TouchableOpacity
+                  testID="sign-out-menu-item"
+                  style={styles.menuItemRow}
                   onPress={() => {
                     setMenuVisible(false);
                     logout();
                   }}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.logoutText}>Sign Out</Text>
+                  <View style={styles.menuItemLeft}>
+                    <LogoutIcon size={16} color={colors.statusDanger} />
+                    <Text style={styles.logoutText}>Sign Out</Text>
+                  </View>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+
+      <ChangeLocationModal
+        visible={locationModalVisible}
+        onClose={() => setLocationModalVisible(false)}
+      />
     </View>
   );
 };
@@ -172,10 +212,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.borderLight,
     marginVertical: spacing.sm,
   },
-  menuItem: {
+  menuItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: spacing.sm,
   },
+  menuItemLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  menuItemText: {
+    marginLeft: spacing.sm + 2,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.medium,
+    color: colors.textPrimary,
+  },
   logoutText: {
+    marginLeft: spacing.sm + 2,
     fontSize: typography.fontSize.base,
     fontWeight: typography.fontWeight.semiBold,
     color: colors.statusDanger,

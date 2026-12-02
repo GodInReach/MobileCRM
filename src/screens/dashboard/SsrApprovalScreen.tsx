@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -55,10 +55,23 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
   const geoLocationId = user?.geoLocationId;
   const agentId = user?.agentId;
 
+  const dashboardRequestIdRef = useRef(0);
+  const detailRequestIdRef = useRef(0);
+
   const loadData = useCallback(async () => {
+    const currentRequestId = ++dashboardRequestIdRef.current;
+
     if (!tenantId || geoLocationId === undefined) {
       setLoading(false);
       setRefreshing(false);
+      setRecords([]);
+      setMetrics({
+        pending: 0,
+        approved: 0,
+        rejected: 0,
+        requoted: 0,
+        total: 0,
+      });
       setErrorMessage(
         'Missing tenant or location configuration for your account.',
       );
@@ -73,17 +86,39 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         token,
         agentId,
       });
+      if (dashboardRequestIdRef.current !== currentRequestId) {
+        return;
+      }
       setRecords(result.records);
       setMetrics(result.metrics);
     } catch (err: any) {
+      if (dashboardRequestIdRef.current !== currentRequestId) {
+        return;
+      }
       setErrorMessage(err?.message || 'Failed to load SRR approval data.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (dashboardRequestIdRef.current === currentRequestId) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [tenantId, geoLocationId, token, agentId]);
 
   useEffect(() => {
+    // Clear previous location's records and selected detail to prevent stale data
+    detailRequestIdRef.current += 1;
+    setRecords([]);
+    setMetrics({
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      requoted: 0,
+      total: 0,
+    });
+    setSelectedRecord(null);
+    setDetailVisible(false);
+    setDetailLoading(false);
+    setLoading(true);
     loadData();
   }, [loadData]);
 
@@ -100,6 +135,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
       return;
     }
 
+    const currentDetailId = ++detailRequestIdRef.current;
     setDetailLoading(true);
     try {
       const fullRecord = await srrService.getApprovalView({
@@ -109,12 +145,19 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         token,
         agentId,
       });
+      if (detailRequestIdRef.current !== currentDetailId) {
+        return;
+      }
       setSelectedRecord(fullRecord);
     } catch (err) {
       // Keep summary record visible if detail fetch fails
-      console.warn('Error fetching SRR approval detail:', err);
+      if (detailRequestIdRef.current === currentDetailId) {
+        console.warn('Error fetching SRR approval detail:', err);
+      }
     } finally {
-      setDetailLoading(false);
+      if (detailRequestIdRef.current === currentDetailId) {
+        setDetailLoading(false);
+      }
     }
   };
 

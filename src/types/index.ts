@@ -1,3 +1,10 @@
+export interface GeoLocationOption {
+  id: number;
+  name: string;
+  code?: string;
+  countryName?: string;
+}
+
 export interface User {
   id?: string;
   name: string;
@@ -13,6 +20,7 @@ export interface User {
   geoLocationCountryMap?: string;
   agentId?: number;
   agentIds?: number[];
+  authorizedAgentIds?: number[];
   locationAgentMap?: string;
   role?: string;
   roleId?: number;
@@ -28,7 +36,10 @@ export interface AuthContextType {
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
   clearError: () => void;
-  setActiveGeoLocation?: (geoLocationId: number) => void;
+  setActiveGeoLocation?: (
+    geoLocationId: number,
+    locationOption?: GeoLocationOption | string,
+  ) => boolean;
 }
 
 export type DashboardRoute = 'Home' | 'SSR Approval';
