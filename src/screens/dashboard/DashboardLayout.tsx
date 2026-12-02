@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
-  useWindowDimensions,
   Modal,
   TouchableWithoutFeedback,
   StatusBar,
@@ -11,14 +10,14 @@ import { Sidebar } from './components/Sidebar';
 import { HomeScreen } from './HomeScreen';
 import { SsrApprovalScreen } from './SsrApprovalScreen';
 import { DashboardRoute } from '../../types';
+import { useIsLandscapeOrWide } from '../../hooks/useIsLandscapeOrWide';
 
 export const DashboardLayout: React.FC = () => {
   const [currentRoute, setCurrentRoute] = useState<DashboardRoute>('SSR Approval');
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
-  const { width, height } = useWindowDimensions();
 
-  // Screen is considered landscape or wide if width > height or width >= 640
-  const isLandscapeOrWide = width > height || width >= 640;
+  // Screen is considered landscape or wide if physical screen is landscape or width >= 640
+  const isLandscapeOrWide = useIsLandscapeOrWide(640);
 
   const handleOpenMenu = () => {
     setIsMobileDrawerOpen(true);

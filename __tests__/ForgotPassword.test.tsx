@@ -20,7 +20,6 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { ForgotPasswordScreen } from '../src/screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../src/screens/auth/LoginScreen';
 import { AuthProvider } from '../src/context/AuthContext';
-import App from '../App';
 import * as api from '../src/services/api';
 
 // ---------------------------------------------------------------------------
@@ -373,5 +372,114 @@ describe('Forgot Password Feature', () => {
     expect(typeof API_BASE_URL).toBe('string');
     expect(API_BASE_URL).toContain('icyforest');
     expect(typeof fetchSessionConfig).toBe('function');
+  });
+
+  // =========================================================================
+  // 11. Button is blocked for 1 minute (60s) after sending reset link
+  // =========================================================================
+  it('11. blocks the Send Reset Link button for 1 minute after successful send', async () => {
+    mockForgotPasswordApi.mockResolvedValue({
+      Status: true,
+      Message: 'Reset link sent.',
+    });
+
+    const onBackToLogin = jest.fn();
+    let tree: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <ForgotPasswordScreen onBackToLogin={onBackToLogin} />,
+      );
+    });
+
+    const emailInput = tree!.root.findByProps({
+      placeholder: 'Enter your registered email',
+    });
+
+    await act(async () => {
+      emailInput.props.onChangeText('user@example.com');
+    });
+
+    const sendBtn = tree!.root.findByProps({ testID: 'send-reset-link-button' });
+    expect(sendBtn.props.disabled).toBe(false);
+
+    // Send the reset email
+    await act(async () => {
+      sendBtn.props.onPress();
+      await Promise.resolve();
+    });
+
+    expect(mockForgotPasswordApi).toHaveBeenCalledTimes(1);
+
+    // Button should now be disabled and show cooldown countdown
+    expect(sendBtn.props.disabled).toBe(true);
+    let text = getAllText(tree!.root);
+    expect(text).toContain('Resend in 60s');
+
+    // Attempting to press while blocked must NOT trigger another API call
+    await act(async () => {
+      sendBtn.props.onPress();
+    });
+    expect(mockForgotPasswordApi).toHaveBeenCalledTimes(1);
+
+    // Fast-forward 30 seconds
+    await act(async () => {
+      jest.advanceTimersByTime(30000);
+    });
+    expect(sendBtn.props.disabled).toBe(true);
+    text = getAllText(tree!.root);
+    expect(text).toContain('Resend in 30s');
+
+    // Fast-forward remaining 30 seconds (total 60s)
+    await act(async () => {
+      jest.advanceTimersByTime(30000);
+    });
+
+    // Button should now be unlocked
+    expect(sendBtn.props.disabled).toBe(false);
+    text = getAllText(tree!.root);
+    expect(text).toContain('Send Reset Link');
+  });
+
+  // =========================================================================
+  // 12. Button is not blocked if sending fails
+  // =========================================================================
+  it('12. does not block the button if the API returns an error', async () => {
+    mockForgotPasswordApi.mockResolvedValue({
+      Status: false,
+      Message: 'User does not exist.',
+    });
+
+    const onBackToLogin = jest.fn();
+    let tree: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <ForgotPasswordScreen onBackToLogin={onBackToLogin} />,
+      );
+    });
+
+    const emailInput = tree!.root.findByProps({
+      placeholder: 'Enter your registered email',
+    });
+
+    await act(async () => {
+      emailInput.props.onChangeText('wrong@example.com');
+    });
+
+    const sendBtn = tree!.root.findByProps({ testID: 'send-reset-link-button' });
+
+    await act(async () => {
+      sendBtn.props.onPress();
+      await Promise.resolve();
+    });
+
+    expect(mockForgotPasswordApi).toHaveBeenCalledTimes(1);
+
+    // Since it failed, the button should NOT be blocked
+    expect(sendBtn.props.disabled).toBe(false);
+    const text = getAllText(tree!.root);
+    expect(text).toContain('Send Reset Link');
+    expect(text).not.toContain('Resend in');
   });
 });

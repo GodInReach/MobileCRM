@@ -6,89 +6,224 @@ import { SsrApprovalScreen } from '../src/screens/dashboard/SsrApprovalScreen';
 import { SrrDetailModal } from '../src/screens/dashboard/srr/SrrDetailModal';
 import { SrrRecord } from '../src/types';
 
-// Helper to extract all text strings from a react-test-renderer instance
+// Mock useAuth so SsrApprovalScreen has a real authenticated user context
+jest.mock('../src/context/AuthContext', () => {
+  const actual = jest.requireActual('../src/context/AuthContext');
+  return {
+    ...actual,
+    useAuth: () => ({
+      user: {
+        id: '14',
+        name: 'Dinesh',
+        email: 'dinesh@greenglobal.com',
+        location: 'CHENNAI',
+        branch: 'INDIA',
+        tenantId: '8b9e64e1-2fb0-4e11-9a73-631d8ce4a7e9',
+        geoLocationId: 1,
+        agentId: 4,
+      },
+      token: 'mock-jwt-token',
+      isLoggedIn: true,
+      isLoading: false,
+      error: null,
+      login: jest.fn(),
+      logout: jest.fn(),
+      clearError: jest.fn(),
+    }),
+  };
+});
+
 function getAllText(root: ReactTestRenderer.ReactTestInstance): string {
   const texts = root.findAllByType('Text' as any);
-  return texts.map((t) => (Array.isArray(t.props.children) ? t.props.children.join(' ') : String(t.props.children || ''))).join(' ');
+  return texts
+    .map((t) =>
+      Array.isArray(t.props.children)
+        ? t.props.children.join('')
+        : String(t.props.children ?? ''),
+    )
+    .join(' ');
 }
 
 describe('SRR Approval Service & Mobile UI', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     jest.useFakeTimers();
-    srrService.resetStore();
+    global.fetch = jest.fn();
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    global.fetch = originalFetch;
   });
 
-  describe('srrService API Layer', () => {
-    it('fetches records matching reference seed data', async () => {
-      const recordsPromise = srrService.getRecords();
-      jest.runAllTimers();
-      const records = await recordsPromise;
+  describe('srrService Real API Layer', () => {
+    it('fetches dashboard metrics and records from backend endpoint', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          dashboard: {
+            Pending: 3,
+            Approved: 12,
+            Rejected: 1,
+            Requoted: 2,
+          },
+          list: [
+            {
+              Id: 1052,
+              SRRNumber: 'SRR2608250304',
+              BookingPartyName: 'AB EXPORT IMPORT',
+              PrincipalName: 'AQUA CONTAINER LINES',
+              ServiceType: 'FCL',
+              StatusId: 0,
+              PortOfLoading: 'ICLNI',
+              PortOfLoadingName: 'ICD LONI',
+              PortOfDischarge: 'AEAUH',
+              PortOfDischargeName: 'ABU DHABI',
+            },
+          ],
+        }),
+      });
 
-      expect(records.length).toBeGreaterThan(0);
-      const sample = records.find((r) => r.srrNo === 'SRR2608250304');
-      expect(sample).toBeDefined();
-      expect(sample?.customer).toBe('AB EXPORT IMPORT');
-      expect(sample?.principal).toBe('AQUA CONTAINER LINES');
-      expect(sample?.pol).toBe('ICLNI - ICD LONI');
-      expect(sample?.pod).toBe('AEAUH - ABU DHABI');
+      const result = await srrService.getDashboard({
+        tenantId: 'tenant-123',
+        geoLocationId: 1,
+        token: 'jwt-token',
+        agentId: 4,
+      });
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/srrApproval/dashboard/tenant-123/1?agentId=4'),
+        expect.objectContaining({
+          method: 'GET',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer jwt-token',
+          }),
+        }),
+      );
+
+      expect(result.metrics).toEqual({
+        pending: 3,
+        approved: 12,
+        rejected: 1,
+        requoted: 2,
+        total: 18,
+      });
+      expect(result.records).toHaveLength(1);
+      expect(result.records[0].srrNo).toBe('SRR2608250304');
+      expect(result.records[0].customer).toBe('AB EXPORT IMPORT');
+      expect(result.records[0].pol).toBe('ICLNI - ICD LONI');
+      expect(result.records[0].pod).toBe('AEAUH - ABU DHABI');
+      expect(result.records[0].status).toBe('Pending');
     });
 
-    it('computes metrics counts accurately', async () => {
-      const metricsPromise = srrService.getMetrics();
-      jest.runAllTimers();
-      const metrics = await metricsPromise;
+    it('fetches full approval view with container details and tariffs', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          srrHeader: {
+            Id: 1052,
+            SRRNumber: 'SRR2608250304',
+            BookingPartyName: 'AB EXPORT IMPORT',
+            PrincipalName: 'AQUA CONTAINER LINES',
+            ServiceType: 'FCL',
+            StatusId: 0,
+            DetentionExport: 12,
+            DemmurageExport: 12,
+            DetentionImport: 12,
+            DemmurageImport: 12,
+          },
+          containerDetails: [
+            { Id: 1, ContainerType: '20GP', Quantity: 2, Commodity: 'GENERAL' },
+          ],
+          tariffRates: [
+            {
+              Id: 10,
+              ChargeCode: 'OFRT',
+              ContainerType: '20GP',
+              Quantity: 2,
+              PaymentTermName: 'PREPAID',
+              ManifestRate: 2333,
+              CustomerRate: 3333,
+              Currency: 'USD',
+            },
+          ],
+          tariffCosts: [
+            {
+              Id: 20,
+              ChargeCode: 'DOF',
+              ContainerType: '20GP',
+              Quantity: 2,
+              PaymentTermName: 'PREPAID',
+              ManifestRate: 333,
+              Amount: 333,
+              Currency: 'USD',
+            },
+          ],
+        }),
+      });
 
-      expect(metrics.total).toBeGreaterThan(0);
-      expect(metrics.pending).toBeDefined();
-      expect(metrics.approved).toBeDefined();
+      const detail = await srrService.getApprovalView({
+        srrId: 1052,
+        tenantId: 'tenant-123',
+        geoLocationId: 1,
+        token: 'jwt-token',
+      });
+
+      expect(detail.containerDetails).toHaveLength(1);
+      expect(detail.containerDetails[0].containerType).toBe('20GP');
+      expect(detail.tariffRates).toHaveLength(1);
+      expect(detail.tariffRates[0].customerRate).toBe(3333);
+      expect(detail.tariffCosts).toHaveLength(1);
+      expect(detail.tariffCosts[0].principalRate).toBe(333);
     });
 
-    it('updates approval decision to Approved, Rejected, and Requoted', async () => {
-      // Approve
-      const approvePromise = srrService.updateDecision('SRR2608250304', {
-        decision: 'Approve',
+    it('submits Approve, Reject, and Requote to PUT /api/srrApproval/update', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ status: true, message: 'Updated successfully' }),
       });
-      jest.runAllTimers();
-      const approvedRecord = await approvePromise;
-      expect(approvedRecord.status).toBe('Approved');
-      expect(approvedRecord.approvedBy).toBe('Vizoroz');
 
-      // Reject
-      const rejectPromise = srrService.updateDecision('SRR2608250304', {
-        decision: 'Reject',
-        remarks: 'Exceeds budget',
+      await srrService.updateDecision({
+        srrId: '1052',
+        tenantId: 'tenant-123',
+        geoLocationId: 1,
+        modifiedBy: 14,
+        token: 'jwt-token',
+        payload: { decision: 'Approve', remarks: 'Looks good' },
       });
-      jest.runAllTimers();
-      const rejectedRecord = await rejectPromise;
-      expect(rejectedRecord.status).toBe('Rejected');
-      expect(rejectedRecord.remarks).toBe('Exceeds budget');
 
-      // Requote
-      const requotePromise = srrService.updateDecision('SRR2608250304', {
-        decision: 'Requote',
-        validityDate: '30-Aug-2026',
-      });
-      jest.runAllTimers();
-      const requotedRecord = await requotePromise;
-      expect(requotedRecord.status).toBe('Requoted');
-      expect(requotedRecord.validity).toBe('30-Aug-2026');
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '/api/srrApproval/update?srrId=1052&action=A&approvalRemarks=Looks%20good&modifiedBy=14&tenantId=tenant-123&geoLocationId=1',
+        ),
+        expect.objectContaining({ method: 'PUT' }),
+      );
     });
   });
 
   describe('SsrApprovalScreen Rendering', () => {
-    it('renders the header, metrics, search bar, and records', async () => {
+    it('renders the header, metrics, search bar, and fetched records', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          dashboard: { Pending: 1, Approved: 0, Rejected: 0, Requoted: 0 },
+          list: [
+            {
+              Id: 1052,
+              SRRNumber: 'SRR2608250304',
+              BookingPartyName: 'AB EXPORT IMPORT',
+              ServiceType: 'FCL',
+              StatusId: 0,
+            },
+          ],
+        }),
+      });
+
       let tree: ReactTestRenderer.ReactTestRenderer;
 
       await act(async () => {
         tree = ReactTestRenderer.create(<SsrApprovalScreen />);
-      });
-
-      await act(async () => {
-        jest.runAllTimers();
       });
 
       const text = getAllText(tree!.root);
@@ -101,19 +236,50 @@ describe('SRR Approval Service & Mobile UI', () => {
       expect(text).toContain('SRR2608250304');
     });
 
-    it('opens detail modal when a record card is pressed', async () => {
+    it('opens detail modal and fetches full view when a record card is pressed', async () => {
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            dashboard: { Pending: 1, Approved: 0, Rejected: 0, Requoted: 0 },
+            list: [
+              {
+                Id: 1052,
+                SRRNumber: 'SRR2608250304',
+                BookingPartyName: 'AB EXPORT IMPORT',
+                ServiceType: 'FCL',
+                StatusId: 0,
+              },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            srrHeader: {
+              Id: 1052,
+              SRRNumber: 'SRR2608250304',
+              BookingPartyName: 'AB EXPORT IMPORT',
+              ServiceType: 'FCL',
+              StatusId: 0,
+            },
+            containerDetails: [
+              { Id: 1, ContainerType: '20GP', Quantity: 2, Commodity: 'GENERAL' },
+            ],
+            tariffRates: [],
+            tariffCosts: [],
+          }),
+        });
+
       let tree: ReactTestRenderer.ReactTestRenderer;
 
       await act(async () => {
         tree = ReactTestRenderer.create(<SsrApprovalScreen />);
       });
 
-      await act(async () => {
-        jest.runAllTimers();
+      const recordCard = tree!.root.findByProps({
+        testID: 'srr-record-1052',
       });
-
-      // Find the touchable for record SRR2608250304
-      const recordCard = tree!.root.findByProps({ testID: 'srr-record-SRR2608250304' });
       expect(recordCard).toBeDefined();
 
       await act(async () => {
@@ -125,67 +291,65 @@ describe('SRR Approval Service & Mobile UI', () => {
       expect(text).toContain('Tariff Rates');
       expect(text).toContain('Tariff Costs');
       expect(text).toContain('Approval Decision');
-      expect(text).toContain('Approve');
-      expect(text).toContain('Reject');
-      expect(text).toContain('Requote');
+      expect(text).toContain('20GP');
     });
   });
 
-  describe('SrrDetailModal Component', () => {
-    it('renders all sections and action buttons correctly', async () => {
-      const mockRecord: SrrRecord = {
-        id: 'SRR2608250304',
-        srrNo: 'SRR2608250304',
-        validity: '25-Aug-2026',
-        serviceType: 'FCL',
-        customer: 'AB EXPORT IMPORT',
-        principal: 'AQUA CONTAINER LINES',
-        remarks: 'test',
-        pol: 'ICLNI - ICD LONI',
-        pod: 'AEAUH - ABU DHABI',
-        por: 'ICLNI - ICD LONI',
-        fpod: 'AEAUH - ABU DHABI',
-        status: 'Pending',
-        freeDays: {
-          detentionExport: '12 days',
-          demurrageExport: '12 days',
-          detentionImport: '12 days',
-          demurrageImport: '12 days',
+  describe('SrrDetailModal Component & Extra Confirmation', () => {
+    const mockRecord: SrrRecord = {
+      id: '1052',
+      srrNo: 'SRR2608250304',
+      validity: '25-Aug-2026',
+      serviceType: 'FCL',
+      customer: 'AB EXPORT IMPORT',
+      principal: 'AQUA CONTAINER LINES',
+      remarks: 'test',
+      pol: 'ICLNI - ICD LONI',
+      pod: 'AEAUH - ABU DHABI',
+      por: 'ICLNI - ICD LONI',
+      fpod: 'AEAUH - ABU DHABI',
+      status: 'Pending',
+      freeDays: {
+        detentionExport: '12 days',
+        demurrageExport: '12 days',
+        detentionImport: '12 days',
+        demurrageImport: '12 days',
+      },
+      containerDetails: [
+        {
+          id: 'cnt-1',
+          containerType: '20GP',
+          quantity: 2,
+          commodity: 'GENERAL',
         },
-        containerDetails: [
-          {
-            id: 'cnt-1',
-            containerType: '20GP',
-            quantity: 2,
-            commodity: 'GENERAL',
-          },
-        ],
-        tariffRates: [
-          {
-            id: 'tr-1',
-            charge: 'OFRT',
-            container: '20GP',
-            qty: 2,
-            paymentTerm: 'PREPAID',
-            manifestRate: 2333,
-            customerRate: 3333,
-            currency: 'BAM',
-          },
-        ],
-        tariffCosts: [
-          {
-            id: 'tc-1',
-            charge: 'DOF',
-            container: '20GP',
-            qty: 2,
-            paymentTerm: 'PREPAID',
-            manifestRate: 333,
-            principalRate: 333,
-            currency: 'BAM',
-          },
-        ],
-      };
+      ],
+      tariffRates: [
+        {
+          id: 'tr-1',
+          charge: 'OFRT',
+          container: '20GP',
+          qty: 2,
+          paymentTerm: 'PREPAID',
+          manifestRate: 2333,
+          customerRate: 3333,
+          currency: 'BAM',
+        },
+      ],
+      tariffCosts: [
+        {
+          id: 'tc-1',
+          charge: 'DOF',
+          container: '20GP',
+          qty: 2,
+          paymentTerm: 'PREPAID',
+          manifestRate: 333,
+          principalRate: 333,
+          currency: 'BAM',
+        },
+      ],
+    };
 
+    it('asks for extra confirmation before committing database changes', async () => {
       const onDecisionMock = jest.fn().mockResolvedValue(undefined);
       const onCloseMock = jest.fn();
 
@@ -197,37 +361,53 @@ describe('SRR Approval Service & Mobile UI', () => {
             record={mockRecord}
             onClose={onCloseMock}
             onDecision={onDecisionMock}
-          />
+          />,
         );
       });
 
-      const text = getAllText(tree!.root);
-      expect(text).toContain('SRR2608250304');
-      expect(text).toContain('25-Aug-2026');
-      expect(text).toContain('AQUA CONTAINER LINES');
-      expect(text).toContain('Free Days');
-      expect(text).toContain('12 days');
-      expect(text).toContain('Container Details');
-      expect(text).toContain('20GP');
-      expect(text).toContain('GENERAL');
-      expect(text).toContain('OFRT');
-      expect(text).toContain('3333');
-      expect(text).toContain('DOF');
-      expect(text).toContain('333');
-      expect(text).toContain('Approval Decision');
-
-      // Trigger Approve action
+      // Step 1: Press Approve button — should NOT call onDecision yet
       const approveBtn = tree!.root.findByProps({ testID: 'btn-approve' });
       await act(async () => {
         approveBtn.props.onPress();
-        jest.runAllTimers();
       });
 
-      expect(onDecisionMock).toHaveBeenCalledWith('SRR2608250304', {
+      expect(onDecisionMock).not.toHaveBeenCalled();
+
+      // Extra confirmation dialog should be visible
+      const confirmModal = tree!.root.findByProps({
+        testID: 'confirm-action-modal',
+      });
+      expect(confirmModal).toBeDefined();
+      const confirmText = getAllText(confirmModal);
+      expect(confirmText).toContain('Confirm Approve');
+      expect(confirmText).toContain('update the database');
+
+      // Step 2: Press Cancel — should dismiss confirmation without calling API
+      const cancelBtn = tree!.root.findByProps({
+        testID: 'confirm-action-cancel',
+      });
+      await act(async () => {
+        cancelBtn.props.onPress();
+      });
+      expect(onDecisionMock).not.toHaveBeenCalled();
+
+      // Step 3: Press Approve again and confirm — NOW onDecision is called
+      await act(async () => {
+        approveBtn.props.onPress();
+      });
+      const submitBtn = tree!.root.findByProps({
+        testID: 'confirm-action-submit',
+      });
+      await act(async () => {
+        submitBtn.props.onPress();
+      });
+
+      expect(onDecisionMock).toHaveBeenCalledWith('1052', {
         decision: 'Approve',
-        remarks: undefined,
+        remarks: 'test',
         validityDate: '25-Aug-2026',
       });
+      expect(onCloseMock).toHaveBeenCalled();
     });
   });
 });

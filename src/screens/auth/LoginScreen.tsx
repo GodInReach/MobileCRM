@@ -6,13 +6,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  useWindowDimensions,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { images } from '../../assets/images';
 import { useAppInsets } from '../../hooks/useAppInsets';
+import { useIsLandscapeOrWide } from '../../hooks/useIsLandscapeOrWide';
 import { CustomInput } from '../../components/common/CustomInput';
 import { CustomButton } from '../../components/common/CustomButton';
 import { Checkbox } from '../../components/common/Checkbox';
@@ -39,17 +39,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const { width, height } = useWindowDimensions();
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Wide/landscape screen check
-  const isLandscapeOrWide = width > height || width >= 720;
+  // Wide/landscape screen check using physical orientation + keyboard awareness
+  const isLandscapeOrWide = useIsLandscapeOrWide(720);
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrorMessage('Email address is required.');
+      return;
+    }
+    if (!password) {
+      setErrorMessage('Password is required.');
+      return;
+    }
+
     setIsLoading(true);
-    setTimeout(() => {
-      login(email, password);
+    setErrorMessage(null);
+    try {
+      await login(trimmedEmail, password);
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || 'Login failed. Please check your credentials.',
+      );
+    } finally {
       setIsLoading(false);
-    }, 250);
+    }
   };
 
   const renderHeroBanner = () => (
@@ -109,23 +125,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
       <CustomInput
         label="Email Address"
         value={email}
-        onChangeText={setEmail}
+        onChangeText={text => {
+          setEmail(text);
+          if (errorMessage) {
+            setErrorMessage(null);
+          }
+        }}
         placeholder="Enter your email"
         keyboardType="email-address"
         autoCapitalize="none"
         leftIcon={<MailIcon size={18} color="#94A3B8" />}
+        testID="login-email-input"
       />
 
       {/* Password Input */}
       <CustomInput
         label="Password"
         value={password}
-        onChangeText={setPassword}
+        onChangeText={text => {
+          setPassword(text);
+          if (errorMessage) {
+            setErrorMessage(null);
+          }
+        }}
         placeholder="Enter your password"
         secureTextEntry={!showPassword}
         leftIcon={<LockIcon size={18} color="#94A3B8" />}
         rightIcon={<EyeIcon size={18} color="#94A3B8" visible={showPassword} />}
         onRightIconPress={() => setShowPassword(!showPassword)}
+        testID="login-password-input"
       />
 
       {/* Remember Me & Forgot Password Row */}
@@ -146,14 +174,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
         </TouchableOpacity>
       </View>
 
+      {/* Error Banner */}
+      {errorMessage ? (
+        <View
+          style={styles.errorBanner}
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          testID="login-error-banner"
+        >
+          <Text style={styles.errorBannerIcon}>⚠️</Text>
+          <Text style={styles.errorBannerText}>{errorMessage}</Text>
+        </View>
+      ) : null}
+
       {/* Sign In Button */}
       <CustomButton
         title="Sign In"
         onPress={handleSignIn}
         loading={isLoading}
+        disabled={isLoading}
         variant="slate"
         style={styles.signInButton}
         textStyle={styles.signInButtonText}
+        testID="login-sign-in-button"
       />
 
       {/* Security Banner */}
@@ -190,6 +233,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
             style={styles.landscapeFormScroll}
             contentContainerStyle={styles.landscapeFormScrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {renderLoginForm()}
           </ScrollView>
@@ -205,6 +249,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
             contentContainerStyle={styles.portraitScrollContent}
             showsVerticalScrollIndicator={false}
             bounces={false}
+            keyboardShouldPersistTaps="handled"
           >
             {renderHeroBanner()}
             {renderLoginForm()}
@@ -361,6 +406,28 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.sm + 1,
     fontWeight: typography.fontWeight.bold,
     color: colors.brandGreenDark,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: colors.statusDanger,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    marginBottom: spacing.base,
+  },
+  errorBannerIcon: {
+    fontSize: 15,
+    marginRight: spacing.sm,
+    marginTop: 1,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: typography.fontSize.base,
+    color: '#991B1B',
+    fontWeight: typography.fontWeight.medium,
+    lineHeight: 20,
   },
   signInButton: {
     backgroundColor: '#E2E8F0',

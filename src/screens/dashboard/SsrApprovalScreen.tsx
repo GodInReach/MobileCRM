@@ -20,6 +20,7 @@ import { SrrMetricsHeader } from './srr/SrrMetricsHeader';
 import { SrrRecordCard } from './srr/SrrRecordCard';
 import { SrrDetailModal } from './srr/SrrDetailModal';
 import { srrService } from '../../services/srrService';
+import { useAuth } from '../../context/AuthContext';
 import { SrrRecord, SrrMetrics, SrrStatus, ApprovalDecisionPayload } from '../../types';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 
@@ -29,39 +30,58 @@ interface SsrApprovalScreenProps {
 
 export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu }) => {
   const insets = useAppInsets();
+  const { user, token } = useAuth();
 
   const [records, setRecords] = useState<SrrRecord[]>([]);
   const [metrics, setMetrics] = useState<SrrMetrics>({
-    pending: 2,
-    approved: 74,
+    pending: 0,
+    approved: 0,
     rejected: 0,
     requoted: 0,
-    total: 75,
+    total: 0,
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<SrrStatus | null>(null);
 
   // Selected Record for Detail Modal
   const [selectedRecord, setSelectedRecord] = useState<SrrRecord | null>(null);
   const [detailVisible, setDetailVisible] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const tenantId = user?.tenantId;
+  const geoLocationId = user?.geoLocationId;
+  const agentId = user?.agentId;
 
   const loadData = useCallback(async () => {
+    if (!tenantId || geoLocationId === undefined) {
+      setLoading(false);
+      setRefreshing(false);
+      setErrorMessage(
+        'Missing tenant or location configuration for your account.',
+      );
+      return;
+    }
+
+    setErrorMessage(null);
     try {
-      const [fetchedRecords, fetchedMetrics] = await Promise.all([
-        srrService.getRecords(),
-        srrService.getMetrics(),
-      ]);
-      setRecords(fetchedRecords);
-      setMetrics(fetchedMetrics);
-    } catch (err) {
-      console.error('Error loading SRR data:', err);
+      const result = await srrService.getDashboard({
+        tenantId,
+        geoLocationId,
+        token,
+        agentId,
+      });
+      setRecords(result.records);
+      setMetrics(result.metrics);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to load SRR approval data.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [tenantId, geoLocationId, token, agentId]);
 
   useEffect(() => {
     loadData();
@@ -72,13 +92,45 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
     loadData();
   };
 
-  const handleRecordPress = (record: SrrRecord) => {
+  const handleRecordPress = async (record: SrrRecord) => {
     setSelectedRecord(record);
     setDetailVisible(true);
+
+    if (!tenantId || geoLocationId === undefined) {
+      return;
+    }
+
+    setDetailLoading(true);
+    try {
+      const fullRecord = await srrService.getApprovalView({
+        srrId: record.id,
+        tenantId,
+        geoLocationId,
+        token,
+        agentId,
+      });
+      setSelectedRecord(fullRecord);
+    } catch (err) {
+      // Keep summary record visible if detail fetch fails
+      console.warn('Error fetching SRR approval detail:', err);
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
   const handleDecision = async (id: string, payload: ApprovalDecisionPayload) => {
-    await srrService.updateDecision(id, payload);
+    if (!tenantId || geoLocationId === undefined) {
+      throw new Error('Missing tenant or location context.');
+    }
+    const modifiedBy = Number(user?.id || 0);
+    await srrService.updateDecision({
+      srrId: id,
+      tenantId,
+      geoLocationId,
+      modifiedBy,
+      token,
+      payload,
+    });
     await loadData();
   };
 
@@ -175,7 +227,25 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         </View>
       </View>
 
-      {/* 4. SRR Record Cards Feed */}
+      {/* 4. Error Banner if API fails */}
+      {errorMessage ? (
+        <View style={styles.errorBanner} testID="srr-error-banner">
+          <Text style={styles.errorBannerText}>{errorMessage}</Text>
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={() => {
+              setLoading(true);
+              loadData();
+            }}
+            activeOpacity={0.7}
+            testID="srr-retry-button"
+          >
+            <Text style={styles.retryBtnText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* 5. SRR Record Cards Feed */}
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#16A34A" />
@@ -210,10 +280,11 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         />
       )}
 
-      {/* 5. Detail Inspection & Decision Modal */}
+      {/* 6. Detail Inspection & Decision Modal */}
       <SrrDetailModal
         visible={detailVisible}
         record={selectedRecord}
+        loadingDetail={detailLoading}
         onClose={() => {
           setDetailVisible(false);
           setSelectedRecord(null);
@@ -347,5 +418,36 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     paddingHorizontal: spacing.xl,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    borderRadius: borderRadius.md,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: typography.fontSize.sm,
+    color: '#991B1B',
+    fontWeight: typography.fontWeight.medium,
+    marginRight: spacing.sm,
+  },
+  retryBtn: {
+    backgroundColor: '#DC2626',
+    borderRadius: borderRadius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+  },
+  retryBtnText: {
+    color: '#FFFFFF',
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.bold,
   },
 });

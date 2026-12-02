@@ -64,10 +64,8 @@ describe('Green Global Enterprise UI & Navigation', () => {
     expect(json).toContain('Search menu items...');
     expect(json).toContain('Home');
     expect(json).toContain('Export');
-    expect(json).toContain('CHENNAI');
-    expect(json).toContain('VERDE MONDE - TEST');
-    expect(json).toContain('Vizoroz');
-    expect(json).toContain('grow@vizoroz.com');
+    expect(json).toContain('N/A');
+    expect(json).toContain('User');
   });
 
   it('expands Export item to reveal SSR Approval upon click', () => {
@@ -122,7 +120,11 @@ describe('Green Global Enterprise UI & Navigation', () => {
   it('renders empty SsrApprovalScreen as requested', () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     act(() => {
-      tree = ReactTestRenderer.create(<SsrApprovalScreen />);
+      tree = ReactTestRenderer.create(
+        <AuthProvider>
+          <SsrApprovalScreen />
+        </AuthProvider>
+      );
     });
     expect(tree!.toJSON()).toBeDefined();
   });

@@ -1,16 +1,34 @@
 export interface User {
+  id?: string;
   name: string;
   email: string;
   location: string;
   branch: string;
   avatar?: any;
+  token?: string;
+  refreshToken?: string;
+  tenantId?: string;
+  geoLocationId?: number;
+  geoLocationIds?: number[];
+  geoLocationCountryMap?: string;
+  agentId?: number;
+  agentIds?: number[];
+  locationAgentMap?: string;
+  role?: string;
+  roleId?: number;
+  username?: string;
 }
 
 export interface AuthContextType {
   user: User | null;
+  token: string | null;
   isLoggedIn: boolean;
-  login: (email: string, password: string) => boolean;
+  isLoading: boolean;
+  error: string | null;
+  login: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
+  clearError: () => void;
+  setActiveGeoLocation?: (geoLocationId: number) => void;
 }
 
 export type DashboardRoute = 'Home' | 'SSR Approval';
@@ -37,6 +55,7 @@ export interface TariffRate {
   container: string;
   qty: number;
   paymentTerm: string;
+  unitRate?: number;
   manifestRate: number;
   customerRate: number;
   currency: string;
@@ -48,8 +67,10 @@ export interface TariffCost {
   container: string;
   qty: number;
   paymentTerm: string;
+  unitRate?: number;
   manifestRate: number;
   principalRate: number;
+  amountSelling?: number;
   currency: string;
 }
 

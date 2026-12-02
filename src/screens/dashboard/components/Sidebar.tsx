@@ -22,6 +22,7 @@ import { UserProfileCard } from './UserProfileCard';
 import { colors, typography, spacing, borderRadius } from '../../../theme';
 import { DashboardRoute } from '../../../types';
 import { useAppInsets } from '../../../hooks/useAppInsets';
+import { useAuth } from '../../../context/AuthContext';
 
 interface SidebarProps {
   currentRoute: DashboardRoute;
@@ -35,6 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobileDrawer,
 }) => {
   const insets = useAppInsets();
+  const { user } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportExpanded, setIsExportExpanded] = useState(false);
@@ -193,7 +195,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom Information Section */}
       <View style={styles.footer}>
-        <LocationChip city="CHENNAI" branch="VERDE MONDE - TEST" />
+        <LocationChip
+          city={user?.location || 'N/A'}
+          branch={user?.branch || 'GREEN GLOBAL'}
+        />
         <UserProfileCard />
       </View>
     </View>

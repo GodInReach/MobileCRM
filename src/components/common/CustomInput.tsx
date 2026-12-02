@@ -24,9 +24,21 @@ export const CustomInput: React.FC<CustomInputProps> = ({
   onRightIconPress,
   error,
   style,
+  onFocus,
+  onBlur,
   ...rest
 }) => {
   const [isFocused, setIsFocused] = useState(false);
+
+  const handleFocus = (e: any) => {
+    setIsFocused(true);
+    onFocus?.(e);
+  };
+
+  const handleBlur = (e: any) => {
+    setIsFocused(false);
+    onBlur?.(e);
+  };
 
   return (
     <View style={styles.container}>
@@ -38,12 +50,16 @@ export const CustomInput: React.FC<CustomInputProps> = ({
           error ? styles.inputError : null,
         ]}
       >
-        {leftIcon && <View style={styles.leftIconContainer}>{leftIcon}</View>}
+        {leftIcon && (
+          <View style={styles.leftIconContainer} pointerEvents="none">
+            {leftIcon}
+          </View>
+        )}
         <TextInput
           style={[styles.input, style]}
           placeholderTextColor={colors.textPlaceholder}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
           autoCapitalize="none"
           {...rest}
         />
@@ -78,7 +94,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
+    borderWidth: 1.5,
     borderColor: colors.borderLight,
     borderRadius: borderRadius.md + 2,
     paddingHorizontal: spacing.md,
@@ -87,11 +103,6 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderColor: colors.cyanPrimary,
     backgroundColor: '#FFFFFF',
-    shadowColor: colors.cyanPrimary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
   },
   inputError: {
     borderColor: colors.statusDanger,

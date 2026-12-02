@@ -6,13 +6,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  useWindowDimensions,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { images } from '../../assets/images';
 import { useAppInsets } from '../../hooks/useAppInsets';
+import { useIsLandscapeOrWide } from '../../hooks/useIsLandscapeOrWide';
 import { CustomInput } from '../../components/common/CustomInput';
 import { CustomButton } from '../../components/common/CustomButton';
 import {
@@ -51,12 +51,12 @@ function validateEmail(raw: string): string | null {
 // ---------------------------------------------------------------------------
 export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
   const insets = useAppInsets();
-  const { width, height } = useWindowDimensions();
-  const isLandscapeOrWide = width > height || width >= 720;
+  const isLandscapeOrWide = useIsLandscapeOrWide(720);
 
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -68,6 +68,25 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
       isMounted.current = false;
     };
   }, []);
+
+  // 1-minute (60 seconds) cooldown timer after sending reset email
+  React.useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setCooldownSeconds(prev => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [cooldownSeconds]);
 
   // -------------------------------------------------------------------------
   // Handlers
@@ -93,8 +112,8 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
       return;
     }
 
-    // 2. Prevent duplicate submissions
-    if (isLoading) {
+    // 2. Prevent duplicate submissions or submissions while blocked
+    if (isLoading || cooldownSeconds > 0) {
       return;
     }
 
@@ -112,8 +131,9 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
       }
 
       if (result.Status) {
-        // 4a. Success path
+        // 4a. Success path — block the button for 1 minute (60s)
         setSuccessMessage(result.Message);
+        setCooldownSeconds(60);
       } else {
         // 4b. Server returned Status: false — treat as a failure
         setErrorMessage(
@@ -255,13 +275,23 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
 
       {/* Send Reset Link Button */}
       <CustomButton
-        title="Send Reset Link"
+        title={
+          cooldownSeconds > 0
+            ? `Resend in ${cooldownSeconds}s`
+            : 'Send Reset Link'
+        }
         onPress={handleSendResetLink}
         loading={isLoading}
-        disabled={isLoading}
+        disabled={isLoading || cooldownSeconds > 0}
         variant="primary"
         style={styles.sendButton}
         textStyle={styles.sendButtonText}
+        testID="send-reset-link-button"
+        accessibilityLabel={
+          cooldownSeconds > 0
+            ? `Resend reset link in ${cooldownSeconds} seconds`
+            : 'Send Reset Link'
+        }
       />
 
       {/* Back to Login */}
@@ -311,6 +341,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
             style={styles.landscapeFormScroll}
             contentContainerStyle={styles.landscapeFormScrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             {renderForm()}
           </ScrollView>
@@ -325,6 +356,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
             contentContainerStyle={styles.portraitScrollContent}
             showsVerticalScrollIndicator={false}
             bounces={false}
+            keyboardShouldPersistTaps="handled"
           >
             {renderHeroBanner()}
             {renderForm()}

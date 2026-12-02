@@ -17,6 +17,9 @@ interface CustomButtonProps {
   loading?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
+  testID?: string;
+  accessibilityRole?: 'button';
+  accessibilityLabel?: string;
 }
 
 export const CustomButton: React.FC<CustomButtonProps> = ({
@@ -27,6 +30,9 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
   loading = false,
   style,
   textStyle,
+  testID,
+  accessibilityRole = 'button',
+  accessibilityLabel,
 }) => {
   const getBackgroundColor = () => {
     if (disabled) return colors.buttonDisabledBg;
@@ -68,6 +74,9 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
       onPress={onPress}
       disabled={disabled || loading}
       activeOpacity={0.8}
+      testID={testID}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel || title}
     >
       {loading ? (
         <ActivityIndicator color={getTextColor()} size="small" />

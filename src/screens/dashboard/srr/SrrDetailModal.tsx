@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   TextInput,
   StyleSheet,
   Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -28,6 +29,7 @@ import { colors, typography, spacing, borderRadius, shadows } from '../../../the
 interface SrrDetailModalProps {
   visible: boolean;
   record: SrrRecord | null;
+  loadingDetail?: boolean;
   onClose: () => void;
   onDecision: (id: string, payload: ApprovalDecisionPayload) => Promise<void>;
 }
@@ -35,24 +37,53 @@ interface SrrDetailModalProps {
 export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
   visible,
   record,
+  loadingDetail = false,
   onClose,
   onDecision,
 }) => {
   const insets = useAppInsets();
 
   const [remarks, setRemarks] = useState('');
-  const [validityDate, setValidityDate] = useState('25-Aug-2026');
-
+  const [validityDate, setValidityDate] = useState('');
+  const [pendingDecision, setPendingDecision] = useState<
+    'Approve' | 'Reject' | 'Requote' | null
+  >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (record) {
+      setRemarks(record.remarks || '');
+      setValidityDate(record.validity && record.validity !== '-' ? record.validity : '');
+    } else {
+      setRemarks('');
+      setValidityDate('');
+    }
+    setPendingDecision(null);
+  }, [record]);
 
   if (!record) return null;
 
-  const handleAction = async (decision: 'Approve' | 'Reject' | 'Requote') => {
+  const handleAction = (decision: 'Approve' | 'Reject' | 'Requote') => {
     if (decision === 'Reject' && !remarks.trim()) {
       Alert.alert('Remarks Required', 'Please enter remarks for rejecting the SRR.');
       return;
     }
+    if (decision === 'Requote' && !validityDate.trim()) {
+      Alert.alert(
+        'Validity Date Required',
+        'Please enter a validity date for requoting the SRR.',
+      );
+      return;
+    }
 
+    // Ask for extra confirmation before making changes to the database
+    setPendingDecision(decision);
+  };
+
+  const handleConfirmAction = async () => {
+    if (!pendingDecision) return;
+
+    const decision = pendingDecision;
     try {
       setIsSubmitting(true);
       await onDecision(record.id, {
@@ -60,9 +91,14 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
         remarks: remarks.trim() || undefined,
         validityDate: validityDate.trim() || undefined,
       });
+      setPendingDecision(null);
       onClose();
-    } catch (err) {
-      Alert.alert('Error', `Failed to ${decision.toLowerCase()} the SRR.`);
+    } catch (err: any) {
+      setPendingDecision(null);
+      Alert.alert(
+        'Error',
+        err?.message || `Failed to ${decision.toLowerCase()} the SRR.`,
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -105,6 +141,13 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
             ]}
             showsVerticalScrollIndicator={false}
           >
+            {loadingDetail ? (
+              <View style={styles.detailLoadingBanner} testID="srr-detail-loading">
+                <ActivityIndicator size="small" color="#4338CA" />
+                <Text style={styles.detailLoadingText}>Loading full SRR details...</Text>
+              </View>
+            ) : null}
+
             {/* 1. Purple Gradient Hero Info Card */}
             <View style={styles.purpleCard}>
               {/* Primary SRR & Date Row */}
@@ -444,6 +487,65 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {/* Extra Confirmation Dialog before committing database changes */}
+        {pendingDecision ? (
+          <View style={styles.confirmOverlay} testID="confirm-action-modal">
+            <View style={styles.confirmCard}>
+              <Text style={styles.confirmTitle}>
+                Confirm {pendingDecision}
+              </Text>
+              <Text style={styles.confirmMessage}>
+                Are you sure you want to {pendingDecision.toLowerCase()} SRR{' '}
+                <Text style={styles.confirmBold}>{record.srrNo}</Text>? This action
+                will update the database.
+              </Text>
+              {remarks.trim() ? (
+                <Text style={styles.confirmMeta}>
+                  Remarks: {remarks.trim()}
+                </Text>
+              ) : null}
+              {pendingDecision === 'Requote' && validityDate.trim() ? (
+                <Text style={styles.confirmMeta}>
+                  New Validity: {validityDate.trim()}
+                </Text>
+              ) : null}
+              <View style={styles.confirmBtnRow}>
+                <TouchableOpacity
+                  testID="confirm-action-cancel"
+                  style={styles.confirmCancelBtn}
+                  onPress={() => setPendingDecision(null)}
+                  disabled={isSubmitting}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.confirmCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="confirm-action-submit"
+                  style={[
+                    styles.confirmSubmitBtn,
+                    pendingDecision === 'Approve'
+                      ? styles.approveBtn
+                      : pendingDecision === 'Reject'
+                      ? styles.rejectBtn
+                      : styles.requoteBtn,
+                  ]}
+                  onPress={handleConfirmAction}
+                  disabled={isSubmitting}
+                  activeOpacity={0.8}
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.confirmSubmitText}>
+                      Yes, {pendingDecision}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -454,6 +556,94 @@ const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+  },
+  detailLoadingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#EEF2FF',
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  detailLoadingText: {
+    fontSize: typography.fontSize.sm,
+    color: '#4338CA',
+    fontWeight: typography.fontWeight.medium,
+  },
+  confirmOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+    zIndex: 50,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#FFFFFF',
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    ...shadows.card,
+  },
+  confirmTitle: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  confirmMessage: {
+    fontSize: typography.fontSize.sm + 1,
+    color: colors.textSecondary,
+    lineHeight: 20,
+    marginBottom: spacing.md,
+  },
+  confirmBold: {
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+  },
+  confirmMeta: {
+    fontSize: typography.fontSize.xs + 1,
+    color: colors.textMuted,
+    backgroundColor: '#F8FAFC',
+    padding: spacing.sm,
+    borderRadius: borderRadius.sm,
+    marginBottom: spacing.sm,
+  },
+  confirmBtnRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  confirmCancelBtn: {
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  confirmCancelText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semiBold,
+    color: colors.textSecondary,
+  },
+  confirmSubmitBtn: {
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.lg,
+    borderRadius: borderRadius.md,
+    minWidth: 110,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmSubmitText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
   },
   keyboardContainer: {
     flex: 1,

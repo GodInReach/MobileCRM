@@ -17,8 +17,8 @@ export const UserProfileCard: React.FC = () => {
   const { user, logout } = useAuth();
   const [menuVisible, setMenuVisible] = useState(false);
 
-  const displayName = user?.name || 'Vizoroz';
-  const displayEmail = user?.email || 'grow@vizoroz.com';
+  const displayName = user?.name || 'User';
+  const displayEmail = user?.email || '';
 
   return (
     <View style={styles.container}>
