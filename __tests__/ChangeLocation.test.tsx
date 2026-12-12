@@ -387,7 +387,7 @@ describe('Change Location Feature', () => {
     expect(screenText).toContain('SRR-THAILAND-002');
     expect(screenText).not.toContain('SRR-CHENNAI-001');
     expect(globalThis.fetch).toHaveBeenLastCalledWith(
-      expect.stringContaining('/api/srrApproval/dashboard/tenant-123/3?agentId=9'),
+      expect.stringContaining('/api/srrApproval/dashboard/tenant-123/3?page=1&pageSize=10'),
       expect.objectContaining({ method: 'GET' }),
     );
   });

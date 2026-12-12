@@ -24,6 +24,15 @@ import { useAuth } from '../../context/AuthContext';
 import { SrrRecord, SrrMetrics, SrrStatus, ApprovalDecisionPayload } from '../../types';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 
+const PAGE_SIZE = 10;
+
+const STATUS_FILTER_MAP: Record<SrrStatus, number> = {
+  Pending: 0,
+  Approved: 1,
+  Rejected: 2,
+  Requoted: 3,
+};
+
 interface SsrApprovalScreenProps {
   onOpenMenu?: () => void;
 }
@@ -33,6 +42,8 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
   const { user, token } = useAuth();
 
   const [records, setRecords] = useState<SrrRecord[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
   const [metrics, setMetrics] = useState<SrrMetrics>({
     pending: 0,
     approved: 0,
@@ -44,6 +55,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<SrrStatus | null>(null);
 
   // Selected Record for Detail Modal
@@ -53,10 +65,40 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
 
   const tenantId = user?.tenantId;
   const geoLocationId = user?.geoLocationId;
-  const agentId = user?.agentId;
+  const isAgentRole = !user?.role || user.role.toLowerCase() === 'agent';
+  const agentId = isAgentRole ? user?.agentId : undefined;
 
+  const flatListRef = useRef<FlatList<SrrRecord> | null>(null);
   const dashboardRequestIdRef = useRef(0);
   const detailRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setCurrentPage(1);
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setCurrentPage(1);
+      setDebouncedSearch(trimmed);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset to page 1 whenever location/agent context changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [tenantId, geoLocationId, agentId]);
+
+  const handleSelectFilter = (filter: SrrStatus | null) => {
+    setCurrentPage(1);
+    setActiveFilter(filter);
+  };
+
+  const statusFilterParam = activeFilter
+    ? STATUS_FILTER_MAP[activeFilter]
+    : undefined;
 
   const loadData = useCallback(async () => {
     const currentRequestId = ++dashboardRequestIdRef.current;
@@ -65,6 +107,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
       setLoading(false);
       setRefreshing(false);
       setRecords([]);
+      setTotalRecords(0);
       setMetrics({
         pending: 0,
         approved: 0,
@@ -85,12 +128,17 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         geoLocationId,
         token,
         agentId,
+        statusFilter: statusFilterParam,
+        search: debouncedSearch || undefined,
+        page: currentPage,
+        pageSize: PAGE_SIZE,
       });
       if (dashboardRequestIdRef.current !== currentRequestId) {
         return;
       }
       setRecords(result.records);
       setMetrics(result.metrics);
+      setTotalRecords(result.total);
     } catch (err: any) {
       if (dashboardRequestIdRef.current !== currentRequestId) {
         return;
@@ -102,12 +150,30 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         setRefreshing(false);
       }
     }
-  }, [tenantId, geoLocationId, token, agentId]);
+  }, [
+    tenantId,
+    geoLocationId,
+    token,
+    agentId,
+    statusFilterParam,
+    debouncedSearch,
+    currentPage,
+  ]);
 
   useEffect(() => {
-    // Clear previous location's records and selected detail to prevent stale data
+    // Clear selected detail to prevent stale cross-location/page data
     detailRequestIdRef.current += 1;
+    setSelectedRecord(null);
+    setDetailVisible(false);
+    setDetailLoading(false);
+    setLoading(true);
+    loadData();
+  }, [loadData]);
+
+  // Clear records immediately when location/agent context changes
+  useEffect(() => {
     setRecords([]);
+    setTotalRecords(0);
     setMetrics({
       pending: 0,
       approved: 0,
@@ -115,12 +181,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
       requoted: 0,
       total: 0,
     });
-    setSelectedRecord(null);
-    setDetailVisible(false);
-    setDetailLoading(false);
-    setLoading(true);
-    loadData();
-  }, [loadData]);
+  }, [tenantId, geoLocationId, agentId]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -177,18 +238,25 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
     await loadData();
   };
 
-  // Filter records by status and search query
-  const filteredRecords = records.filter((rec) => {
-    const matchesFilter = activeFilter ? rec.status === activeFilter : true;
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      q.length === 0 ||
-      rec.srrNo.toLowerCase().includes(q) ||
-      rec.customer.toLowerCase().includes(q) ||
-      rec.principal.toLowerCase().includes(q) ||
-      rec.serviceType.toLowerCase().includes(q);
-    return matchesFilter && matchesSearch;
-  });
+  // Apply client-side slice fallback only if backend/mock returned more than PAGE_SIZE
+  const paginatedRecords =
+    records.length > PAGE_SIZE
+      ? records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+      : records;
+
+  const effectiveTotalRecords =
+    records.length > PAGE_SIZE ? records.length : totalRecords;
+  const totalPages = Math.max(1, Math.ceil(effectiveTotalRecords / PAGE_SIZE));
+  const isFirstPage = currentPage <= 1;
+  const isLastPage = currentPage >= totalPages;
+
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
+      return;
+    }
+    setCurrentPage(nextPage);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
 
   return (
     <View style={styles.container}>
@@ -219,19 +287,23 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
       <SrrMetricsHeader
         metrics={metrics}
         activeFilter={activeFilter}
-        onSelectFilter={setActiveFilter}
+        onSelectFilter={handleSelectFilter}
       />
 
       {/* 3. Search & Count Bar */}
       <View style={styles.searchSection}>
         <View style={styles.countRow}>
           <Text style={styles.recordsCountText}>
-            All Records ({activeFilter ? filteredRecords.length : metrics.total})
+            All Records (
+            {debouncedSearch.length > 0 || activeFilter
+              ? effectiveTotalRecords
+              : metrics.total || effectiveTotalRecords}
+            )
           </Text>
           {activeFilter && (
             <TouchableOpacity
               style={styles.activeFilterChip}
-              onPress={() => setActiveFilter(null)}
+              onPress={() => handleSelectFilter(null)}
               activeOpacity={0.7}
             >
               <Text style={styles.activeFilterText}>Filtered: {activeFilter} ✕</Text>
@@ -294,33 +366,96 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
           <ActivityIndicator size="large" color="#16A34A" />
         </View>
       ) : (
-        <FlatList
-          data={filteredRecords}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <SrrRecordCard record={item} onPress={handleRecordPress} />
-          )}
-          contentContainerStyle={[
-            styles.listContent,
-            { paddingBottom: insets.bottom + 28 },
-          ]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={['#16A34A']}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>No SRR records found</Text>
-              <Text style={styles.emptySubtitle}>
-                Try adjusting your search query or filter selection.
-              </Text>
+        <>
+          <FlatList
+            ref={flatListRef}
+            data={paginatedRecords}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <SrrRecordCard record={item} onPress={handleRecordPress} />
+            )}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: spacing.md },
+            ]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={['#16A34A']}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyTitle}>No SRR records found</Text>
+                <Text style={styles.emptySubtitle}>
+                  Try adjusting your search query or filter selection.
+                </Text>
+              </View>
+            }
+          />
+
+          {effectiveTotalRecords > 0 && (
+            <View
+              testID="srr-pagination-bar"
+              style={[
+                styles.paginationBar,
+                { paddingBottom: Math.max(insets.bottom, spacing.sm) },
+              ]}
+            >
+              <TouchableOpacity
+                testID="srr-pagination-prev"
+                style={[
+                  styles.pageBtn,
+                  (isFirstPage || loading) && styles.pageBtnDisabled,
+                ]}
+                onPress={() => handlePageChange(currentPage - 1)}
+                disabled={isFirstPage || loading}
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[
+                    styles.pageBtnText,
+                    (isFirstPage || loading) && styles.pageBtnTextDisabled,
+                  ]}
+                >
+                  Previous
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.pageInfoContainer}>
+                <Text testID="srr-pagination-info" style={styles.pageInfoText}>
+                  Page {currentPage} of {totalPages}
+                </Text>
+                <Text testID="srr-pagination-count" style={styles.pageCountText}>
+                  {effectiveTotalRecords}{' '}
+                  {effectiveTotalRecords === 1 ? 'record' : 'records'}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                testID="srr-pagination-next"
+                style={[
+                  styles.pageBtn,
+                  (isLastPage || loading) && styles.pageBtnDisabled,
+                ]}
+                onPress={() => handlePageChange(currentPage + 1)}
+                disabled={isLastPage || loading}
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[
+                    styles.pageBtnText,
+                    (isLastPage || loading) && styles.pageBtnTextDisabled,
+                  ]}
+                >
+                  Next
+                </Text>
+              </TouchableOpacity>
             </View>
-          }
-        />
+          )}
+        </>
       )}
 
       {/* 6. Detail Inspection & Decision Modal */}
@@ -444,6 +579,48 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  paginationBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.sm,
+  },
+  pageBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.brandGreen,
+    minWidth: 88,
+    alignItems: 'center',
+  },
+  pageBtnDisabled: {
+    backgroundColor: colors.buttonDisabledBg,
+  },
+  pageBtnText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  pageBtnTextDisabled: {
+    color: colors.buttonDisabledText,
+  },
+  pageInfoContainer: {
+    alignItems: 'center',
+  },
+  pageInfoText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+  },
+  pageCountText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.textMuted,
+    marginTop: 1,
   },
   emptyContainer: {
     paddingVertical: 48,

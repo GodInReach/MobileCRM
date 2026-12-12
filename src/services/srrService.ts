@@ -15,6 +15,10 @@ export interface SrrQueryParams {
   token?: string | null;
   userPrincipalId?: number;
   agentId?: number;
+  statusFilter?: number;
+  search?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface SrrViewParams extends SrrQueryParams {
@@ -33,6 +37,9 @@ export interface SrrUpdateParams {
 export interface SrrDashboardResult {
   metrics: SrrMetrics;
   records: SrrRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface SrrUpdateResponse {
@@ -177,7 +184,9 @@ function mapListItemToRecord(item: Record<string, any>): SrrRecord {
     fpod: formatPort(item.FinalDestination, item.FinalDestinationName),
     status: mapStatusId(item.StatusId),
     approvedBy: item.ApprovedBy ? String(item.ApprovedBy) : '-',
-    approvedDate: formatDisplayDate(item.ApprovedDate ?? item.ModifiedDate),
+    approvedDate: formatDisplayDate(
+      item.ApprovedDateTime ?? item.ApprovedDate ?? item.ModifiedDate,
+    ),
     freeDays: {
       detentionExport: formatDays(item.DetentionExport ?? item.CombinedExport),
       demurrageExport: formatDays(item.DemmurageExport ?? item.CombinedExport),
@@ -200,8 +209,19 @@ export const srrService = {
     token,
     userPrincipalId,
     agentId,
+    statusFilter,
+    search,
+    page = 1,
+    pageSize = 200,
   }: SrrQueryParams): Promise<SrrDashboardResult> {
-    const qs = buildQueryString({ userPrincipalId, agentId });
+    const qs = buildQueryString({
+      userPrincipalId,
+      agentId,
+      statusFilter,
+      search,
+      page,
+      pageSize,
+    });
     const url = `${API_BASE_URL}/api/srrApproval/dashboard/${encodeURIComponent(
       tenantId,
     )}/${geoLocationId}${qs}`;
@@ -240,8 +260,17 @@ export const srrService = {
     };
 
     const records: SrrRecord[] = rawList.map(mapListItemToRecord);
+    const total = Number(data?.total ?? records.length);
+    const resolvedPage = Number(data?.page ?? page);
+    const resolvedPageSize = Number(data?.pageSize ?? pageSize);
 
-    return { metrics, records };
+    return {
+      metrics,
+      records,
+      total,
+      page: resolvedPage,
+      pageSize: resolvedPageSize,
+    };
   },
 
   /**
