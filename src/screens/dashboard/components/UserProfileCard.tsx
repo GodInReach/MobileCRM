@@ -13,28 +13,19 @@ import {
   InfoIcon,
   ChevronUpIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
-  PinIcon,
   LogoutIcon,
 } from '../../../components/icons/VectorIcons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../../theme';
 import { useAuth } from '../../../context/AuthContext';
-import { ChangeLocationModal } from './ChangeLocationModal';
+import { ConfirmLogoutModal } from '../../../components/common/ConfirmLogoutModal';
 
 export const UserProfileCard: React.FC = () => {
-  const { user, isLoggedIn, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [menuVisible, setMenuVisible] = useState(false);
-  const [locationModalVisible, setLocationModalVisible] = useState(false);
+  const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
 
   const displayName = user?.name || 'User';
   const displayEmail = user?.email || '';
-
-  const handleOpenChangeLocation = () => {
-    setMenuVisible(false);
-    if (isLoggedIn && user) {
-      setLocationModalVisible(true);
-    }
-  };
 
   return (
     <View style={styles.container}>
@@ -98,24 +89,11 @@ export const UserProfileCard: React.FC = () => {
                 </View>
                 <View style={styles.divider} />
                 <TouchableOpacity
-                  testID="change-location-menu-item"
-                  style={styles.menuItemRow}
-                  onPress={handleOpenChangeLocation}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.menuItemLeft}>
-                    <PinIcon size={16} color={colors.textSecondary} />
-                    <Text style={styles.menuItemText}>Change Location</Text>
-                  </View>
-                  <ChevronRightIcon size={12} color={colors.textPlaceholder} />
-                </TouchableOpacity>
-                <View style={styles.divider} />
-                <TouchableOpacity
                   testID="sign-out-menu-item"
                   style={styles.menuItemRow}
                   onPress={() => {
                     setMenuVisible(false);
-                    logout();
+                    setLogoutConfirmVisible(true);
                   }}
                   activeOpacity={0.7}
                 >
@@ -130,9 +108,13 @@ export const UserProfileCard: React.FC = () => {
         </TouchableWithoutFeedback>
       </Modal>
 
-      <ChangeLocationModal
-        visible={locationModalVisible}
-        onClose={() => setLocationModalVisible(false)}
+      <ConfirmLogoutModal
+        visible={logoutConfirmVisible}
+        onCancel={() => setLogoutConfirmVisible(false)}
+        onConfirm={() => {
+          setLogoutConfirmVisible(false);
+          logout();
+        }}
       />
     </View>
   );
@@ -221,12 +203,6 @@ const styles = StyleSheet.create({
   menuItemLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  menuItemText: {
-    marginLeft: spacing.sm + 2,
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.medium,
-    color: colors.textPrimary,
   },
   logoutText: {
     marginLeft: spacing.sm + 2,

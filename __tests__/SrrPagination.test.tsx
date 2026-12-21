@@ -2,7 +2,7 @@ import 'react-native';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { SsrApprovalScreen } from '../src/screens/dashboard/SsrApprovalScreen';
-import { SrrRecordCard } from '../src/screens/dashboard/srr/SrrRecordCard';
+import { SrrRecordsTable } from '../src/screens/dashboard/srr/SrrRecordsTable';
 
 jest.mock('../src/context/AuthContext', () => {
   const actual = jest.requireActual('../src/context/AuthContext');
@@ -87,8 +87,35 @@ describe('SrrApprovalScreen Pagination', () => {
       expect.objectContaining({ method: 'GET' }),
     );
 
-    const cards = tree!.root.findAllByType(SrrRecordCard);
-    expect(cards.length).toBe(10);
+    const table = tree!.root.findByType(SrrRecordsTable);
+    expect(table).toBeDefined();
+    const rowIds = new Set(
+      table
+        .findAll(
+          node =>
+            typeof node.props?.testID === 'string' &&
+            node.props.testID.startsWith('srr-record-'),
+        )
+        .map(node => node.props.testID),
+    );
+    expect(rowIds.size).toBe(10);
+
+    // Table shows expected headers without a separate Actions column
+    const tableText = getAllText(table);
+    expect(tableText).toContain('SRR No');
+    expect(tableText).toContain('Principal');
+    expect(tableText).toContain('Sales PIC');
+    expect(tableText).toContain('Service Type');
+    expect(tableText).toContain('Status');
+    expect(tableText).toContain('Approved By');
+    expect(tableText).toContain('Approved Date');
+    expect(tableText).not.toContain('Actions');
+
+    // Horizontal scrolling enabled
+    const hScroll = tree!.root.findByProps({
+      testID: 'srr-table-horizontal-scroll',
+    });
+    expect(hScroll.props.horizontal).toBe(true);
 
     const pageInfo = tree!.root.findByProps({ testID: 'srr-pagination-info' });
     const pageCount = tree!.root.findByProps({ testID: 'srr-pagination-count' });
@@ -178,5 +205,59 @@ describe('SrrApprovalScreen Pagination', () => {
     expect(
       getAllText(tree!.root.findByProps({ testID: 'srr-pagination-count' })),
     ).toBe('2 records');
+  });
+
+  it('changes rows per page via selector and resets to page 1', async () => {
+    (globalThis.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        dashboard: { Pending: 0, Approved: 25, Rejected: 0, Requoted: 0 },
+        list: makeBackendList(1, 10),
+        total: 25,
+        page: 1,
+        pageSize: 10,
+      }),
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(<SsrApprovalScreen />);
+    });
+
+    // Open rows-per-page picker
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'srr-page-size-trigger' }).props.onPress();
+    });
+
+    // Choose 20 rows per page
+    (globalThis.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        dashboard: { Pending: 0, Approved: 25, Rejected: 0, Requoted: 0 },
+        list: makeBackendList(1, 20),
+        total: 25,
+        page: 1,
+        pageSize: 20,
+      }),
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'srr-page-size-option-20' })
+        .props.onPress();
+    });
+
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      expect.stringContaining(
+        '/api/srrApproval/dashboard/tenant-123/1?page=1&pageSize=20',
+      ),
+      expect.objectContaining({ method: 'GET' }),
+    );
+    expect(
+      getAllText(tree!.root.findByProps({ testID: 'srr-pagination-info' })),
+    ).toBe('Page 1 of 2');
+    expect(
+      getAllText(tree!.root.findByProps({ testID: 'srr-page-size-trigger' })),
+    ).toBe('20');
   });
 });

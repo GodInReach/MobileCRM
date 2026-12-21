@@ -143,7 +143,14 @@ describe('Login Feature & API Integration', () => {
       );
     });
 
+    const emailInput = tree!.root.findByProps({ testID: 'login-email-input' });
+    const passwordInput = tree!.root.findByProps({ testID: 'login-password-input' });
     const signInBtn = tree!.root.findByProps({ testID: 'login-sign-in-button' });
+
+    await act(async () => {
+      emailInput.props.onChangeText('user@example.com');
+      passwordInput.props.onChangeText('Secret123!');
+    });
 
     await act(async () => {
       signInBtn.props.onPress();
@@ -166,7 +173,13 @@ describe('Login Feature & API Integration', () => {
     });
 
     const emailInput = tree!.root.findByProps({ testID: 'login-email-input' });
+    const passwordInput = tree!.root.findByProps({ testID: 'login-password-input' });
     const signInBtn = tree!.root.findByProps({ testID: 'login-sign-in-button' });
+
+    await act(async () => {
+      emailInput.props.onChangeText('user@example.com');
+      passwordInput.props.onChangeText('Secret123!');
+    });
 
     await act(async () => {
       signInBtn.props.onPress();
@@ -229,9 +242,9 @@ describe('Login Feature & API Integration', () => {
       'SecurePass123!',
     );
 
-    // Dashboard should now be rendered with the logged-in user's details
+    // SRR Approval screen should now be rendered as the only page with user's location
     const text = getAllText(tree!.root);
-    expect(text).toContain('Enterprise Captain');
-    expect(text).toContain('captain@greenglobal.com');
+    expect(text).toContain('SRR Approval');
+    expect(text).toContain('SINGAPORE');
   });
 });

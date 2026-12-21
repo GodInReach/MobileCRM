@@ -19,6 +19,7 @@ import {
 } from '../../../components/icons/VectorIcons';
 import { LocationChip } from './LocationChip';
 import { UserProfileCard } from './UserProfileCard';
+import { ChangeLocationModal } from './ChangeLocationModal';
 import { colors, typography, spacing, borderRadius } from '../../../theme';
 import { DashboardRoute } from '../../../types';
 import { useAppInsets } from '../../../hooks/useAppInsets';
@@ -28,15 +29,19 @@ interface SidebarProps {
   currentRoute: DashboardRoute;
   onNavigate: (route: DashboardRoute) => void;
   onCloseMobileDrawer?: () => void;
+  onOpenLocationModal?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentRoute,
   onNavigate,
   onCloseMobileDrawer,
+  onOpenLocationModal,
 }) => {
   const insets = useAppInsets();
   const { user } = useAuth();
+  const [localLocationModalVisible, setLocalLocationModalVisible] =
+    useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportExpanded, setIsExportExpanded] = useState(false);
@@ -197,10 +202,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <View style={styles.footer}>
         <LocationChip
           city={user?.location || 'N/A'}
-          branch={user?.branch || 'GREEN GLOBAL'}
+          agentName={
+            user?.agentName ||
+            (user?.agentId !== undefined ? `Agent #${user.agentId}` : '')
+          }
+          onPress={() => {
+            if (onOpenLocationModal) {
+              onOpenLocationModal();
+            } else {
+              setLocalLocationModalVisible(true);
+            }
+          }}
         />
         <UserProfileCard />
       </View>
+
+      {!onOpenLocationModal ? (
+        <ChangeLocationModal
+          visible={localLocationModalVisible}
+          onClose={() => setLocalLocationModalVisible(false)}
+        />
+      ) : null}
     </View>
   );
 };

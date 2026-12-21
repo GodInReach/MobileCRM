@@ -7,7 +7,8 @@ import {
   FlatList,
   StyleSheet,
   ActivityIndicator,
-  RefreshControl,
+  Modal,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { useAppInsets } from '../../hooks/useAppInsets';
 import {
@@ -15,16 +16,21 @@ import {
   SearchIcon,
   CloseIcon,
   FilterIcon,
+  ChevronDownIcon,
+  CheckmarkIcon,
+  PinIcon,
+  LogoutIcon,
 } from '../../components/icons/VectorIcons';
 import { SrrMetricsHeader } from './srr/SrrMetricsHeader';
-import { SrrRecordCard } from './srr/SrrRecordCard';
+import { SrrRecordsTable } from './srr/SrrRecordsTable';
 import { SrrDetailModal } from './srr/SrrDetailModal';
+import { ConfirmLogoutModal } from '../../components/common/ConfirmLogoutModal';
 import { srrService } from '../../services/srrService';
 import { useAuth } from '../../context/AuthContext';
 import { SrrRecord, SrrMetrics, SrrStatus, ApprovalDecisionPayload } from '../../types';
-import { colors, typography, spacing, borderRadius } from '../../theme';
+import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 const STATUS_FILTER_MAP: Record<SrrStatus, number> = {
   Pending: 0,
@@ -35,15 +41,22 @@ const STATUS_FILTER_MAP: Record<SrrStatus, number> = {
 
 interface SsrApprovalScreenProps {
   onOpenMenu?: () => void;
+  onOpenLocationModal?: () => void;
 }
 
-export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu }) => {
+export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({
+  onOpenMenu,
+  onOpenLocationModal,
+}) => {
   const insets = useAppInsets();
-  const { user, token } = useAuth();
+  const { user, token, logout } = useAuth();
 
   const [records, setRecords] = useState<SrrRecord[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [pageSizeMenuVisible, setPageSizeMenuVisible] = useState(false);
+  const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
   const [metrics, setMetrics] = useState<SrrMetrics>({
     pending: 0,
     approved: 0,
@@ -65,8 +78,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
 
   const tenantId = user?.tenantId;
   const geoLocationId = user?.geoLocationId;
-  const isAgentRole = !user?.role || user.role.toLowerCase() === 'agent';
-  const agentId = isAgentRole ? user?.agentId : undefined;
+  const agentId = user?.agentId;
 
   const flatListRef = useRef<FlatList<SrrRecord> | null>(null);
   const dashboardRequestIdRef = useRef(0);
@@ -131,7 +143,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         statusFilter: statusFilterParam,
         search: debouncedSearch || undefined,
         page: currentPage,
-        pageSize: PAGE_SIZE,
+        pageSize,
       });
       if (dashboardRequestIdRef.current !== currentRequestId) {
         return;
@@ -158,6 +170,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
     statusFilterParam,
     debouncedSearch,
     currentPage,
+    pageSize,
   ]);
 
   useEffect(() => {
@@ -209,7 +222,21 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
       if (detailRequestIdRef.current !== currentDetailId) {
         return;
       }
-      setSelectedRecord(fullRecord);
+      setSelectedRecord({
+        ...fullRecord,
+        salesPic:
+          fullRecord.salesPic && fullRecord.salesPic !== '-'
+            ? fullRecord.salesPic
+            : record.salesPic,
+        approvedBy:
+          fullRecord.approvedBy && fullRecord.approvedBy !== '-'
+            ? fullRecord.approvedBy
+            : record.approvedBy,
+        approvedDate:
+          fullRecord.approvedDate && fullRecord.approvedDate !== '-'
+            ? fullRecord.approvedDate
+            : record.approvedDate,
+      });
     } catch (err) {
       // Keep summary record visible if detail fetch fails
       if (detailRequestIdRef.current === currentDetailId) {
@@ -238,17 +265,27 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
     await loadData();
   };
 
-  // Apply client-side slice fallback only if backend/mock returned more than PAGE_SIZE
+  // Apply client-side slice fallback only if backend/mock returned more than pageSize
   const paginatedRecords =
-    records.length > PAGE_SIZE
-      ? records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    records.length > pageSize
+      ? records.slice((currentPage - 1) * pageSize, currentPage * pageSize)
       : records;
 
   const effectiveTotalRecords =
-    records.length > PAGE_SIZE ? records.length : totalRecords;
-  const totalPages = Math.max(1, Math.ceil(effectiveTotalRecords / PAGE_SIZE));
+    records.length > pageSize ? records.length : totalRecords;
+  const totalPages = Math.max(1, Math.ceil(effectiveTotalRecords / pageSize));
   const isFirstPage = currentPage <= 1;
   const isLastPage = currentPage >= totalPages;
+
+  const handleSelectPageSize = (nextSize: number) => {
+    setPageSizeMenuVisible(false);
+    if (nextSize === pageSize) {
+      return;
+    }
+    setPageSize(nextSize);
+    setCurrentPage(1);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
@@ -263,23 +300,62 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
       {/* 1. Green Enterprise Header Bar */}
       <View style={[styles.headerBar, { paddingTop: insets.top }]}>
         <View style={styles.headerContentRow}>
-          {onOpenMenu && (
-            <TouchableOpacity
-              testID="mobile-drawer-toggle"
-              style={styles.headerMenuBtn}
-              onPress={onOpenMenu}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <View style={styles.menuIconBar} />
-              <View style={styles.menuIconBar} />
-              <View style={styles.menuIconBar} />
-            </TouchableOpacity>
-          )}
-          <View style={styles.headerTitleRow}>
-            <ClipboardCheckIcon size={20} color="#FFFFFF" />
-            <Text style={styles.headerTitle}>SRR Approval</Text>
+          <View style={styles.headerLeftGroup}>
+            {onOpenMenu && (
+              <TouchableOpacity
+                testID="mobile-drawer-toggle"
+                style={styles.headerMenuBtn}
+                onPress={onOpenMenu}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <View style={styles.menuIconBar} />
+                <View style={styles.menuIconBar} />
+                <View style={styles.menuIconBar} />
+              </TouchableOpacity>
+            )}
+            <View style={styles.headerTitleRow}>
+              <ClipboardCheckIcon size={20} color="#FFFFFF" />
+              <Text style={styles.headerTitle}>SRR Approval</Text>
+            </View>
           </View>
+
+          {onOpenLocationModal && (
+            <View style={styles.headerRightGroup}>
+              <TouchableOpacity
+                testID="header-location-btn"
+                style={styles.headerLocationChip}
+                onPress={onOpenLocationModal}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Change workspace location and agent"
+              >
+                <PinIcon size={14} color="#FFFFFF" />
+                <View style={styles.headerLocationTextWrap}>
+                  <Text style={styles.headerLocationCity} numberOfLines={1}>
+                    {user?.location || 'Location'}
+                  </Text>
+                  {user?.agentName ? (
+                    <Text style={styles.headerLocationAgent} numberOfLines={1}>
+                      {user.agentName}
+                    </Text>
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="header-logout-btn"
+                style={styles.headerLogoutBtn}
+                onPress={() => setLogoutConfirmVisible(true)}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Sign Out"
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <LogoutIcon size={16} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </View>
 
@@ -360,40 +436,19 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
         </View>
       ) : null}
 
-      {/* 5. SRR Record Cards Feed */}
+      {/* 5. SRR Records Horizontally Scrollable Table */}
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#16A34A" />
         </View>
       ) : (
         <>
-          <FlatList
-            ref={flatListRef}
-            data={paginatedRecords}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <SrrRecordCard record={item} onPress={handleRecordPress} />
-            )}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: spacing.md },
-            ]}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                colors={['#16A34A']}
-              />
-            }
-            ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyTitle}>No SRR records found</Text>
-                <Text style={styles.emptySubtitle}>
-                  Try adjusting your search query or filter selection.
-                </Text>
-              </View>
-            }
+          <SrrRecordsTable
+            records={paginatedRecords}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            onRecordPress={handleRecordPress}
+            flatListRef={flatListRef}
           />
 
           {effectiveTotalRecords > 0 && (
@@ -404,59 +459,123 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
                 { paddingBottom: Math.max(insets.bottom, spacing.sm) },
               ]}
             >
-              <TouchableOpacity
-                testID="srr-pagination-prev"
-                style={[
-                  styles.pageBtn,
-                  (isFirstPage || loading) && styles.pageBtnDisabled,
-                ]}
-                onPress={() => handlePageChange(currentPage - 1)}
-                disabled={isFirstPage || loading}
-                activeOpacity={0.75}
-              >
-                <Text
-                  style={[
-                    styles.pageBtnText,
-                    (isFirstPage || loading) && styles.pageBtnTextDisabled,
-                  ]}
+              {/* Rows per page selector */}
+              <View style={styles.pageSizeRow}>
+                <Text style={styles.pageSizeLabel}>Rows:</Text>
+                <TouchableOpacity
+                  testID="srr-page-size-trigger"
+                  style={styles.pageSizeSelector}
+                  onPress={() => setPageSizeMenuVisible(true)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Rows per page"
                 >
-                  Previous
-                </Text>
-              </TouchableOpacity>
-
-              <View style={styles.pageInfoContainer}>
-                <Text testID="srr-pagination-info" style={styles.pageInfoText}>
-                  Page {currentPage} of {totalPages}
-                </Text>
-                <Text testID="srr-pagination-count" style={styles.pageCountText}>
-                  {effectiveTotalRecords}{' '}
-                  {effectiveTotalRecords === 1 ? 'record' : 'records'}
-                </Text>
+                  <Text style={styles.pageSizeValue}>{pageSize}</Text>
+                  <ChevronDownIcon size={10} color={colors.textSecondary} />
+                </TouchableOpacity>
               </View>
 
-              <TouchableOpacity
-                testID="srr-pagination-next"
-                style={[
-                  styles.pageBtn,
-                  (isLastPage || loading) && styles.pageBtnDisabled,
-                ]}
-                onPress={() => handlePageChange(currentPage + 1)}
-                disabled={isLastPage || loading}
-                activeOpacity={0.75}
-              >
-                <Text
+              {/* Prev / Page Info / Next */}
+              <View style={styles.paginationNavRow}>
+                <TouchableOpacity
+                  testID="srr-pagination-prev"
                   style={[
-                    styles.pageBtnText,
-                    (isLastPage || loading) && styles.pageBtnTextDisabled,
+                    styles.pageBtn,
+                    (isFirstPage || loading) && styles.pageBtnDisabled,
                   ]}
+                  onPress={() => handlePageChange(currentPage - 1)}
+                  disabled={isFirstPage || loading}
+                  activeOpacity={0.75}
                 >
-                  Next
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      (isFirstPage || loading) && styles.pageBtnTextDisabled,
+                    ]}
+                  >
+                    Previous
+                  </Text>
+                </TouchableOpacity>
+
+                <View style={styles.pageInfoContainer}>
+                  <Text testID="srr-pagination-info" style={styles.pageInfoText}>
+                    Page {currentPage} of {totalPages}
+                  </Text>
+                  <Text testID="srr-pagination-count" style={styles.pageCountText}>
+                    {effectiveTotalRecords}{' '}
+                    {effectiveTotalRecords === 1 ? 'record' : 'records'}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  testID="srr-pagination-next"
+                  style={[
+                    styles.pageBtn,
+                    (isLastPage || loading) && styles.pageBtnDisabled,
+                  ]}
+                  onPress={() => handlePageChange(currentPage + 1)}
+                  disabled={isLastPage || loading}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      (isLastPage || loading) && styles.pageBtnTextDisabled,
+                    ]}
+                  >
+                    Next
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
         </>
       )}
+
+      {/* Rows per page picker modal */}
+      <Modal
+        visible={pageSizeMenuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPageSizeMenuVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setPageSizeMenuVisible(false)}>
+          <View style={styles.pageSizeOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.pageSizeMenu} testID="srr-page-size-menu">
+                <Text style={styles.pageSizeMenuTitle}>Rows per page</Text>
+                {PAGE_SIZE_OPTIONS.map(option => {
+                  const isSelected = option === pageSize;
+                  return (
+                    <TouchableOpacity
+                      key={option}
+                      testID={`srr-page-size-option-${option}`}
+                      style={[
+                        styles.pageSizeOption,
+                        isSelected && styles.pageSizeOptionSelected,
+                      ]}
+                      onPress={() => handleSelectPageSize(option)}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[
+                          styles.pageSizeOptionText,
+                          isSelected && styles.pageSizeOptionTextSelected,
+                        ]}
+                      >
+                        {option} rows
+                      </Text>
+                      {isSelected ? (
+                        <CheckmarkIcon size={13} color={colors.brandGreen} />
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* 6. Detail Inspection & Decision Modal */}
       <SrrDetailModal
@@ -468,6 +587,16 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({ onOpenMenu
           setSelectedRecord(null);
         }}
         onDecision={handleDecision}
+      />
+
+      {/* 7. Logout Confirmation Modal */}
+      <ConfirmLogoutModal
+        visible={logoutConfirmVisible}
+        onCancel={() => setLogoutConfirmVisible(false)}
+        onConfirm={() => {
+          setLogoutConfirmVisible(false);
+          logout();
+        }}
       />
     </View>
   );
@@ -482,10 +611,60 @@ const styles = StyleSheet.create({
     backgroundColor: '#16A34A',
   },
   headerContentRow: {
-    height: 54,
+    height: 58,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+  },
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  headerRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    flexShrink: 1,
+    justifyContent: 'flex-end',
+  },
+  headerLocationChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    maxWidth: 190,
+    gap: 6,
+  },
+  headerLocationTextWrap: {
+    flexShrink: 1,
+  },
+  headerLocationCity: {
+    fontSize: 12,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+    lineHeight: 14,
+  },
+  headerLocationAgent: {
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 12,
+  },
+  headerLogoutBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerMenuBtn: {
     width: 38,
@@ -530,7 +709,7 @@ const styles = StyleSheet.create({
   recordsCountText: {
     fontSize: typography.fontSize.sm + 1,
     fontWeight: typography.fontWeight.bold,
-    color: '#334155',
+    color: colors.brandGreen,
   },
   activeFilterChip: {
     backgroundColor: '#DCFCE7',
@@ -582,21 +761,99 @@ const styles = StyleSheet.create({
   },
   paginationBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
-    paddingHorizontal: spacing.base,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
+  },
+  pageSizeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  pageSizeLabel: {
+    fontSize: typography.fontSize.xs + 1,
+    color: colors.textMuted,
+    fontWeight: typography.fontWeight.medium,
+  },
+  pageSizeSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    borderWidth: 1,
+    borderColor: colors.borderMedium,
+    borderRadius: borderRadius.sm + 2,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
+    minWidth: 56,
+    justifyContent: 'space-between',
+  },
+  pageSizeValue: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+  },
+  paginationNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
   },
   pageBtn: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.md,
     backgroundColor: colors.brandGreen,
-    minWidth: 88,
+    minWidth: 80,
     alignItems: 'center',
+  },
+  pageSizeOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
+  pageSizeMenu: {
+    width: '100%',
+    maxWidth: 240,
+    backgroundColor: '#FFFFFF',
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    ...shadows.modal,
+  },
+  pageSizeMenuTitle: {
+    fontSize: typography.fontSize.sm + 1,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  pageSizeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+  },
+  pageSizeOptionSelected: {
+    backgroundColor: '#F0FDF4',
+  },
+  pageSizeOptionText: {
+    fontSize: typography.fontSize.base,
+    color: colors.textPrimary,
+    fontWeight: typography.fontWeight.medium,
+  },
+  pageSizeOptionTextSelected: {
+    color: colors.brandGreenDark,
+    fontWeight: typography.fontWeight.bold,
   },
   pageBtnDisabled: {
     backgroundColor: colors.buttonDisabledBg,

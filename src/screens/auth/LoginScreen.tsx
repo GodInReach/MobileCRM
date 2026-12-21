@@ -34,8 +34,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
   const { login } = useAuth();
   const insets = useAppInsets();
 
-  const [email, setEmail] = useState('grow@vizoroz.com');
-  const [password, setPassword] = useState('GreenGlobal2025!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -58,7 +58,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      await login(trimmedEmail, password);
+      await login(trimmedEmail, password, rememberMe);
     } catch (err: any) {
       setErrorMessage(
         err?.message || 'Login failed. Please check your credentials.',
@@ -131,7 +131,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
             setErrorMessage(null);
           }
         }}
-        placeholder="Enter your email"
+        placeholder="Enter Email"
         keyboardType="email-address"
         autoCapitalize="none"
         leftIcon={<MailIcon size={18} color="#94A3B8" />}
@@ -148,7 +148,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
             setErrorMessage(null);
           }
         }}
-        placeholder="Enter your password"
+        placeholder="Enter password"
         secureTextEntry={!showPassword}
         leftIcon={<LockIcon size={18} color="#94A3B8" />}
         rightIcon={<EyeIcon size={18} color="#94A3B8" visible={showPassword} />}
@@ -193,7 +193,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
         onPress={handleSignIn}
         loading={isLoading}
         disabled={isLoading}
-        variant="slate"
+        variant="success"
         style={styles.signInButton}
         textStyle={styles.signInButtonText}
         testID="login-sign-in-button"
@@ -430,13 +430,13 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   signInButton: {
-    backgroundColor: '#E2E8F0',
+    backgroundColor: colors.brandGreen,
     borderRadius: borderRadius.md,
     height: 46,
     marginBottom: spacing.xl,
   },
   signInButtonText: {
-    color: '#64748B',
+    color: '#FFFFFF',
     fontSize: typography.fontSize.base,
     fontWeight: typography.fontWeight.bold,
   },

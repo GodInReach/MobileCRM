@@ -409,5 +409,39 @@ describe('SRR Approval Service & Mobile UI', () => {
       });
       expect(onCloseMock).toHaveBeenCalled();
     });
+
+    it('hides decision inputs and action buttons when SRR is already Approved', async () => {
+      const approvedRecord: SrrRecord = {
+        ...mockRecord,
+        status: 'Approved',
+        approvedBy: 'Vizoroz',
+        approvedDate: '25/09/2026',
+      };
+
+      let tree: ReactTestRenderer.ReactTestRenderer;
+      await act(async () => {
+        tree = ReactTestRenderer.create(
+          <SrrDetailModal
+            visible={true}
+            record={approvedRecord}
+            onClose={jest.fn()}
+            onDecision={jest.fn()}
+          />,
+        );
+      });
+
+      expect(
+        tree!.root.findByProps({ testID: 'approved-readonly-banner' }),
+      ).toBeDefined();
+      expect(
+        tree!.root.findAllByProps({ testID: 'srr-decision-action-bar' }),
+      ).toHaveLength(0);
+      expect(tree!.root.findAllByProps({ testID: 'btn-approve' })).toHaveLength(0);
+      expect(tree!.root.findAllByProps({ testID: 'btn-reject' })).toHaveLength(0);
+      expect(tree!.root.findAllByProps({ testID: 'btn-requote' })).toHaveLength(0);
+      expect(
+        tree!.root.findAllByProps({ testID: 'decision-remarks-input' }),
+      ).toHaveLength(0);
+    });
   });
 });

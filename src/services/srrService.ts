@@ -83,6 +83,24 @@ export function formatDisplayDate(raw?: string | null): string {
   return `${day}-${month}-${year}`;
 }
 
+export function formatSlashDate(raw?: string | null): string {
+  if (!raw) {
+    return '-';
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === '-') {
+    return '-';
+  }
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
 export function formatApiDate(raw?: string | null): string | undefined {
   if (!raw) {
     return undefined;
@@ -177,6 +195,10 @@ function mapListItemToRecord(item: Record<string, any>): SrrRecord {
     serviceType: String(item.ServiceType ?? item.serviceType ?? '-'),
     customer: String(item.BookingPartyName ?? item.bookingPartyName ?? '-'),
     principal: String(item.PrincipalName ?? item.principalName ?? '-'),
+    salesPic:
+      item.SalesPicName || item.salesPicName
+        ? String(item.SalesPicName ?? item.salesPicName)
+        : '-',
     remarks: String(item.ApprovalRemarks ?? item.Remarks ?? item.remarks ?? ''),
     pol: formatPort(item.PortOfLoading, item.PortOfLoadingName),
     pod: formatPort(item.PortOfDischarge, item.PortOfDischargeName),
@@ -184,7 +206,7 @@ function mapListItemToRecord(item: Record<string, any>): SrrRecord {
     fpod: formatPort(item.FinalDestination, item.FinalDestinationName),
     status: mapStatusId(item.StatusId),
     approvedBy: item.ApprovedBy ? String(item.ApprovedBy) : '-',
-    approvedDate: formatDisplayDate(
+    approvedDate: formatSlashDate(
       item.ApprovedDateTime ?? item.ApprovedDate ?? item.ModifiedDate,
     ),
     freeDays: {

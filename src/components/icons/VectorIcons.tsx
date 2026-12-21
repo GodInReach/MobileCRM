@@ -868,6 +868,60 @@ export const LogoutIcon: React.FC<IconProps> = ({ size = 16, color = '#EF4444' }
   );
 };
 
+/**
+ * Briefcase / Workspace Icon
+ */
+export const BriefcaseIcon: React.FC<IconProps> = ({ size = 20, color = '#FFFFFF' }) => {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Handle */}
+      <View
+        style={{
+          width: size * 0.42,
+          height: size * 0.2,
+          borderTopWidth: 1.8,
+          borderLeftWidth: 1.8,
+          borderRightWidth: 1.8,
+          borderColor: color,
+          borderTopLeftRadius: 3,
+          borderTopRightRadius: 3,
+          marginBottom: -1,
+        }}
+      />
+      {/* Case body */}
+      <View
+        style={{
+          width: size * 0.88,
+          height: size * 0.62,
+          borderWidth: 1.8,
+          borderColor: color,
+          borderRadius: 3,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            height: 1.4,
+            backgroundColor: color,
+            opacity: 0.7,
+            marginBottom: -size * 0.04,
+          }}
+        />
+        <View
+          style={{
+            width: size * 0.16,
+            height: size * 0.16,
+            borderRadius: 1.5,
+            backgroundColor: color,
+          }}
+        />
+      </View>
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   porthole: {
     width: 4,

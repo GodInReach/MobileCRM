@@ -5,6 +5,41 @@ export interface GeoLocationOption {
   countryName?: string;
 }
 
+export interface AgentOption {
+  id: number;
+  name: string;
+  code?: string;
+  isActive?: boolean;
+}
+
+export interface FeatureRoleAccessItem {
+  FeatureId: number;
+  FeatureKey: string;
+  FeatureName: string;
+  Description?: string | null;
+  ModuleCode?: string | null;
+  FeatureIsActive: boolean;
+  RoleId: number;
+  RoleName?: string | null;
+  IsEnabled: boolean;
+  AccessId?: number | null;
+  [key: string]: unknown;
+}
+
+export interface ActiveAgentItem {
+  Id: number;
+  Code?: string | null;
+  Description?: string | null;
+  CountryId?: number | null;
+  StateId?: number | null;
+  CityId?: number | null;
+  PinCode?: number | string | null;
+  TelePhone?: number | string | null;
+  Email?: string | null;
+  IsActive: boolean;
+  [key: string]: unknown;
+}
+
 export interface User {
   id?: string;
   name: string;
@@ -19,6 +54,8 @@ export interface User {
   geoLocationIds?: number[];
   geoLocationCountryMap?: string;
   agentId?: number;
+  agentName?: string;
+  agentCode?: string;
   agentIds?: number[];
   authorizedAgentIds?: number[];
   locationAgentMap?: string;
@@ -31,14 +68,22 @@ export interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoggedIn: boolean;
+  isInitializing?: boolean;
   isLoading: boolean;
   error: string | null;
-  login: (email: string, password: string) => Promise<boolean>;
+  featureRoleAccess?: FeatureRoleAccessItem[];
+  activeAgents?: ActiveAgentItem[];
+  login: (
+    email: string,
+    password: string,
+    rememberMe?: boolean,
+  ) => Promise<boolean>;
   logout: () => void;
   clearError: () => void;
   setActiveGeoLocation?: (
     geoLocationId: number,
     locationOption?: GeoLocationOption | string,
+    agentOption?: AgentOption,
   ) => boolean;
 }
 
@@ -92,6 +137,7 @@ export interface SrrRecord {
   serviceType: string;
   customer: string;
   principal: string;
+  salesPic?: string;
   remarks: string;
   pol: string; // Port of Loading
   pod: string; // Port of Discharge

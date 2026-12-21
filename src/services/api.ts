@@ -1,5 +1,9 @@
 import { cipherService } from './cipherService';
-import { GeoLocationOption } from '../types';
+import {
+  GeoLocationOption,
+  FeatureRoleAccessItem,
+  ActiveAgentItem,
+} from '../types';
 
 export const API_BASE_URL =
   'https://ggt-api.icyforest-a77494ac.southeastasia.azurecontainerapps.io';
@@ -115,7 +119,11 @@ export async function getCurrentUserApi(
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch current user (HTTP ${response.status}).`);
+    const err = new Error(
+      `Failed to fetch current user (HTTP ${response.status}).`,
+    ) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
 
   return (await response.json()) as Record<string, unknown>;
@@ -123,6 +131,8 @@ export async function getCurrentUserApi(
 
 /**
  * Refreshes the auth token using POST /api/auth/refresh.
+ * Reads the new access token from the New-Access-Token response header
+ * (falling back to JSON body fields if present).
  */
 export async function refreshTokenApi(
   refreshToken: string,
@@ -141,10 +151,36 @@ export async function refreshTokenApi(
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to refresh token (HTTP ${response.status}).`);
+    const err = new Error(
+      `Failed to refresh token (HTTP ${response.status}).`,
+    ) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
 
-  return (await response.json()) as LoginResponse;
+  let data: LoginResponse = {};
+  try {
+    data = (await response.json()) as LoginResponse;
+  } catch {
+    data = {};
+  }
+
+  const headerToken =
+    response.headers?.get?.('New-Access-Token') ||
+    response.headers?.get?.('new-access-token') ||
+    undefined;
+
+  const accessToken =
+    headerToken ||
+    (typeof data.access_token === 'string' && data.access_token) ||
+    (typeof data.token === 'string' && data.token) ||
+    undefined;
+
+  return {
+    ...data,
+    access_token: accessToken,
+    token: accessToken,
+  };
 }
 
 export interface GeoLocationItem {
@@ -247,7 +283,7 @@ export async function fetchGeoLocationsApi(
       {
         method: 'POST',
         headers,
-        body: JSON.stringify({ tenantId, page: 1, pageSize: 200 }),
+        body: JSON.stringify({ tenantId, page: 1, pageSize: 50000 }),
       },
     );
   } catch {
@@ -435,4 +471,153 @@ export async function forgotPasswordApi(
   }
 
   return { Status: result.Status as boolean, Message: result.Message as string };
+}
+
+function buildAuthHeaders(token?: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+export interface PresenceResponse {
+  Status: boolean;
+  Message: string;
+  Data?: unknown;
+}
+
+/**
+ * Updates the user's active working location on the backend.
+ * Calls POST /api/auth/presence/location
+ */
+export async function updatePresenceLocationApi(params: {
+  userId: string | number;
+  tenantId: string;
+  geoLocationId: number;
+  token?: string | null;
+}): Promise<PresenceResponse> {
+  const numericUserId =
+    typeof params.userId === 'number'
+      ? params.userId
+      : parseInt(params.userId, 10);
+
+  const response = await fetch(`${API_BASE_URL}/api/auth/presence/location`, {
+    method: 'POST',
+    headers: buildAuthHeaders(params.token),
+    body: JSON.stringify({
+      UserId: Number.isNaN(numericUserId) ? params.userId : numericUserId,
+      TenantId: params.tenantId,
+      GeoLocationId: params.geoLocationId,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update presence location (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as PresenceResponse;
+}
+
+/**
+ * Records user activity heartbeat on the backend.
+ * Calls POST /api/auth/presence/activity
+ */
+export async function recordPresenceActivityApi(params: {
+  token?: string | null;
+}): Promise<PresenceResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/presence/activity`, {
+    method: 'POST',
+    headers: buildAuthHeaders(params.token),
+    body: JSON.stringify({}),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to record presence activity (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as PresenceResponse;
+}
+
+/**
+ * Fetches the feature/role access matrix for the active location.
+ * Calls POST /api/settings/feature-role-access?mode=MATRIX
+ */
+export async function fetchFeatureRoleAccessApi(params: {
+  geoLocationId: number;
+  tenantId: string;
+  userId?: string | number;
+  token?: string | null;
+  timeZone?: string | null;
+}): Promise<FeatureRoleAccessItem[]> {
+  const userIdStr =
+    params.userId !== undefined && params.userId !== null
+      ? String(params.userId)
+      : '';
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/settings/feature-role-access?mode=MATRIX`,
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(params.token),
+      body: JSON.stringify({
+        geoLocationId: String(params.geoLocationId),
+        tenantId: params.tenantId,
+        createdBy: userIdStr,
+        modifiedBy: userIdStr,
+        timeZone: params.timeZone ?? null,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch feature role access (HTTP ${response.status}).`,
+    );
+  }
+
+  const data = await response.json();
+  if (Array.isArray(data)) {
+    return data as FeatureRoleAccessItem[];
+  }
+  if (data && Array.isArray((data as Record<string, unknown>).data)) {
+    return (data as Record<string, unknown>).data as FeatureRoleAccessItem[];
+  }
+  return [];
+}
+
+/**
+ * Fetches active agents for the given tenant.
+ * Calls POST /api/shared/getActiveAgents
+ */
+export async function fetchActiveAgentsApi(params: {
+  tenantId: string;
+  token?: string | null;
+  page?: number;
+  pageSize?: number;
+}): Promise<ActiveAgentItem[]> {
+  const response = await fetch(`${API_BASE_URL}/api/shared/getActiveAgents`, {
+    method: 'POST',
+    headers: buildAuthHeaders(params.token),
+    body: JSON.stringify({
+      tenantId: params.tenantId,
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 50000,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch active agents (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json();
+  if (Array.isArray(data)) {
+    return data as ActiveAgentItem[];
+  }
+  if (data && Array.isArray((data as Record<string, unknown>).data)) {
+    return (data as Record<string, unknown>).data as ActiveAgentItem[];
+  }
+  return [];
 }

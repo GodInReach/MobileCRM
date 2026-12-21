@@ -1,4 +1,7 @@
+import logo from './logo.jpeg';
+import background from './background.jpeg';
+
 export const images = {
-  logo: require('./logo.jpeg'),
-  background: require('./background.jpeg'),
+  logo,
+  background,
 };
