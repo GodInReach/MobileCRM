@@ -24,6 +24,7 @@ import {
   EditPenIcon,
 } from '../../../components/icons/VectorIcons';
 import { SrrRecord, SrrStatus, ApprovalDecisionPayload } from '../../../types';
+import { validateRequoteValidityDate } from '../../../services/srrService';
 import { colors, typography, spacing, borderRadius, shadows } from '../../../theme';
 
 interface SrrDetailModalProps {
@@ -98,21 +99,25 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
 
   const statusBadge = getStatusBadgeStyle(record.status);
   const isApproved = record.status === 'Approved';
+  const isRejected = record.status === 'Rejected';
 
   const handleAction = (decision: 'Approve' | 'Reject' | 'Requote') => {
-    if (isApproved) {
+    if (isApproved || isSubmitting || pendingDecision) {
+      return;
+    }
+    if (decision === 'Reject' && isRejected) {
       return;
     }
     if (decision === 'Reject' && !remarks.trim()) {
       Alert.alert('Remarks Required', 'Please enter remarks for rejecting the SRR.');
       return;
     }
-    if (decision === 'Requote' && !validityDate.trim()) {
-      Alert.alert(
-        'Validity Date Required',
-        'Please enter a validity date for requoting the SRR.',
-      );
-      return;
+    if (decision === 'Requote') {
+      const check = validateRequoteValidityDate(validityDate);
+      if (!check.valid) {
+        Alert.alert('Invalid Validity Date', check.error || 'Please enter a valid validity date.');
+        return;
+      }
     }
 
     // Ask for extra confirmation before making changes to the database
@@ -676,9 +681,13 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
               >
                 <TouchableOpacity
                   testID="btn-reject"
-                  style={[styles.actionBtn, styles.rejectBtnOutline]}
+                  style={[
+                    styles.actionBtn,
+                    styles.rejectBtnOutline,
+                    isRejected && { opacity: 0.45 },
+                  ]}
                   onPress={() => handleAction('Reject')}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isRejected}
                   activeOpacity={0.75}
                 >
                   <TimesCircleIcon size={15} color="#DC2626" />

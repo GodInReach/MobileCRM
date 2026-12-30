@@ -409,11 +409,24 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({
             </TouchableOpacity>
           )}
           <TouchableOpacity
+            testID="srr-filter-cycle-btn"
             style={styles.filterIconBtn}
-            onPress={() => {}}
+            onPress={() => {
+              const order: Array<SrrStatus | null> = [
+                null,
+                'Pending',
+                'Approved',
+                'Rejected',
+                'Requoted',
+              ];
+              const idx = order.indexOf(activeFilter);
+              handleSelectFilter(order[(idx + 1) % order.length]);
+            }}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Cycle status filter"
           >
-            <FilterIcon size={18} color="#475569" />
+            <FilterIcon size={18} color={activeFilter ? '#16A34A' : '#475569'} />
           </TouchableOpacity>
         </View>
       </View>

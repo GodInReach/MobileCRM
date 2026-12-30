@@ -52,6 +52,66 @@ const MONTHS = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function parseDateParts(raw?: string | null): { year: number; month: number; day: number } | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === '-') return null;
+
+  // YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/.exec(trimmed);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    const check = new Date(year, month, day);
+    if (check.getFullYear() === year && check.getMonth() === month && check.getDate() === day) {
+      return { year, month, day };
+    }
+    return null;
+  }
+
+  // DD-MMM-YYYY (e.g., 30-Dec-2026)
+  const dmyTextMatch = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(trimmed);
+  if (dmyTextMatch) {
+    const day = Number(dmyTextMatch[1]);
+    const month = MONTH_INDEX[dmyTextMatch[2].toLowerCase()];
+    const year = Number(dmyTextMatch[3]);
+    if (month !== undefined) {
+      const check = new Date(year, month, day);
+      if (check.getFullYear() === year && check.getMonth() === month && check.getDate() === day) {
+        return { year, month, day };
+      }
+    }
+    return null;
+  }
+
+  // DD/MM/YYYY
+  const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (slashMatch) {
+    const day = Number(slashMatch[1]);
+    const month = Number(slashMatch[2]) - 1;
+    const year = Number(slashMatch[3]);
+    const check = new Date(year, month, day);
+    if (check.getFullYear() === year && check.getMonth() === month && check.getDate() === day) {
+      return { year, month, day };
+    }
+    return null;
+  }
+
+  const fallback = new Date(trimmed);
+  if (Number.isNaN(fallback.getTime())) return null;
+  return {
+    year: fallback.getFullYear(),
+    month: fallback.getMonth(),
+    day: fallback.getDate(),
+  };
+}
+
 function mapStatusId(statusId?: number | null): SrrStatus {
   switch (statusId) {
     case 1:
@@ -66,61 +126,69 @@ function mapStatusId(statusId?: number | null): SrrStatus {
 }
 
 export function formatDisplayDate(raw?: string | null): string {
-  if (!raw) {
-    return '-';
+  const parts = parseDateParts(raw);
+  if (!parts) {
+    const trimmed = raw ? String(raw).trim() : '';
+    return trimmed && trimmed !== '-' ? trimmed : '-';
   }
-  const trimmed = String(raw).trim();
-  if (!trimmed || trimmed === '-') {
-    return '-';
-  }
-  const date = new Date(trimmed);
-  if (Number.isNaN(date.getTime())) {
-    return trimmed;
-  }
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = MONTHS[date.getMonth()];
-  const year = date.getFullYear();
-  return `${day}-${month}-${year}`;
+  const day = String(parts.day).padStart(2, '0');
+  const month = MONTHS[parts.month];
+  return `${day}-${month}-${parts.year}`;
 }
 
 export function formatSlashDate(raw?: string | null): string {
-  if (!raw) {
-    return '-';
+  const parts = parseDateParts(raw);
+  if (!parts) {
+    const trimmed = raw ? String(raw).trim() : '';
+    return trimmed && trimmed !== '-' ? trimmed : '-';
   }
-  const trimmed = String(raw).trim();
-  if (!trimmed || trimmed === '-') {
-    return '-';
-  }
-  const date = new Date(trimmed);
-  if (Number.isNaN(date.getTime())) {
-    return trimmed;
-  }
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const year = date.getFullYear();
-  return `${day}/${month}/${year}`;
+  const day = String(parts.day).padStart(2, '0');
+  const month = String(parts.month + 1).padStart(2, '0');
+  return `${day}/${month}/${parts.year}`;
 }
 
 export function formatApiDate(raw?: string | null): string | undefined {
-  if (!raw) {
-    return undefined;
-  }
+  if (!raw) return undefined;
   const trimmed = String(raw).trim();
-  if (!trimmed || trimmed === '-') {
-    return undefined;
-  }
-  // If already YYYY-MM-DD, return as is
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return trimmed;
-  }
-  const date = new Date(trimmed);
-  if (Number.isNaN(date.getTime())) {
-    return trimmed;
-  }
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
+  if (!trimmed || trimmed === '-') return undefined;
+  const parts = parseDateParts(trimmed);
+  if (!parts) return trimmed;
+  const yyyy = parts.year;
+  const mm = String(parts.month + 1).padStart(2, '0');
+  const dd = String(parts.day).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+export function validateRequoteValidityDate(
+  raw?: string | null,
+  referenceDate: Date = new Date(),
+): { valid: boolean; normalized?: string; error?: string } {
+  const trimmed = raw ? String(raw).trim() : '';
+  if (!trimmed || trimmed === '-') {
+    return { valid: false, error: 'Please enter a validity date for requoting the SRR.' };
+  }
+  const parts = parseDateParts(trimmed);
+  if (!parts) {
+    return {
+      valid: false,
+      error: 'Invalid validity date format. Use DD-MMM-YYYY or YYYY-MM-DD.',
+    };
+  }
+  const target = new Date(parts.year, parts.month, parts.day);
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+  );
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) {
+    return { valid: false, error: 'Validity date cannot be in the past.' };
+  }
+  if (diffDays > 15) {
+    return { valid: false, error: 'Validity date must be within 15 days from today.' };
+  }
+  const normalized = `${parts.year}-${String(parts.month + 1).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+  return { valid: true, normalized };
 }
 
 function buildHeaders(token?: string | null): Record<string, string> {
@@ -133,9 +201,15 @@ function buildHeaders(token?: string | null): Record<string, string> {
   return headers;
 }
 
-function buildQueryString(params: Record<string, string | number | undefined | null>): string {
+function buildQueryString(
+  params: Record<string, string | number | undefined | null>,
+  allowEmptyKeys: string[] = [],
+): string {
   const entries = Object.entries(params).filter(
-    ([, val]) => val !== undefined && val !== null && val !== '',
+    ([k, val]) =>
+      val !== undefined &&
+      val !== null &&
+      (val !== '' || allowEmptyKeys.includes(k)),
   );
   if (entries.length === 0) {
     return '';
@@ -150,7 +224,38 @@ function buildQueryString(params: Record<string, string | number | undefined | n
   );
 }
 
+const REQUEST_TIMEOUT_MS = 15000;
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, options);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
+    throw new Error(
+      'Unable to reach the server. Please check your internet connection.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function parseErrorMessage(response: Response): Promise<string> {
+  if (response.status === 401) {
+    return 'Session expired or unauthorized. Please sign in again.';
+  }
+  if (response.status === 403) {
+    return 'You do not have permission to perform this action.';
+  }
   try {
     const data = await response.json();
     if (typeof data?.detail === 'string') {
@@ -399,29 +504,25 @@ export const srrService = {
     const action = actionMap[payload.decision];
     const validityTill = formatApiDate(payload.validityDate);
 
-    const qs = buildQueryString({
-      srrId: Number(srrId),
-      action,
-      approvalRemarks: payload.remarks?.trim() || '',
-      modifiedBy,
-      tenantId,
-      geoLocationId,
-      validityTill,
-    });
+    const qs = buildQueryString(
+      {
+        srrId: Number(srrId),
+        action,
+        approvalRemarks: payload.remarks?.trim() || '',
+        modifiedBy,
+        tenantId,
+        geoLocationId,
+        validityTill,
+      },
+      ['approvalRemarks'],
+    );
 
     const url = `${API_BASE_URL}/api/srrApproval/update${qs}`;
 
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: 'PUT',
-        headers: buildHeaders(token),
-      });
-    } catch {
-      throw new Error(
-        'Unable to reach the server. Please check your internet connection.',
-      );
-    }
+    const response = await fetchWithTimeout(url, {
+      method: 'PUT',
+      headers: buildHeaders(token),
+    });
 
     if (!response.ok) {
       throw new Error(await parseErrorMessage(response));
