@@ -12,14 +12,10 @@ import {
 } from 'react-native';
 import { images } from '../../assets/images';
 import { useAppInsets } from '../../hooks/useAppInsets';
-import { useIsLandscapeOrWide } from '../../hooks/useIsLandscapeOrWide';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { CustomInput } from '../../components/common/CustomInput';
 import { CustomButton } from '../../components/common/CustomButton';
-import {
-  MailIcon,
-  ShipIllustration,
-} from '../../components/icons/VectorIcons';
-import { GlobeBadge } from '../../components/icons/GlobeBadge';
+import { MailIcon } from '../../components/icons/VectorIcons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { forgotPasswordApi } from '../../services/api';
 
@@ -51,7 +47,26 @@ function validateEmail(raw: string): string | null {
 // ---------------------------------------------------------------------------
 export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
   const insets = useAppInsets();
-  const isLandscapeOrWide = useIsLandscapeOrWide(720);
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardHeight();
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollToFormEnd = React.useCallback(() => {
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 150);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
 
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -158,217 +173,158 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ onBackToLogin }) => {
   };
 
   // -------------------------------------------------------------------------
-  // Sub-renders
-  // -------------------------------------------------------------------------
-  const renderHeroBanner = () => (
-    <View
-      style={[
-        styles.heroPanel,
-        isLandscapeOrWide
-          ? styles.heroPanelLandscape
-          : styles.heroPanelPortrait,
-        {
-          paddingTop:
-            insets.top +
-            (isLandscapeOrWide ? spacing.xl : spacing.base),
-        },
-      ]}
-    >
-      {/* Subtle angled background accents */}
-      <View style={styles.stripePatternContainer}>
-        <View style={[styles.diagonalStripe, { top: -40, left: 20 }]} />
-        <View style={[styles.diagonalStripe, { top: 60, left: 100 }]} />
-        <View style={[styles.diagonalStripe, { top: 160, left: 180 }]} />
-      </View>
-
-      {/* Globe Badge + Ship illustration */}
-      <View style={styles.heroGraphicRow}>
-        <GlobeBadge size={54} />
-        <View style={styles.shipIllustrationWrapper}>
-          <ShipIllustration width={95} height={60} />
-        </View>
-      </View>
-
-      {/* Hero Headings */}
-      <View style={styles.heroTextContainer}>
-        <Text style={styles.heroHeading1}>Welcome to</Text>
-        <Text style={styles.heroHeading2}>Green Global</Text>
-        <Text style={styles.heroSubtitle}>
-          Manage your global shipping operations efficiently from container
-          tracking to vessel schedules all in one place.
-        </Text>
-      </View>
-    </View>
-  );
-
-  const renderForm = () => (
-    <View
-      style={[
-        styles.formPanel,
-        isLandscapeOrWide
-          ? styles.formPanelLandscape
-          : styles.formPanelPortrait,
-        { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.base },
-      ]}
-    >
-      {/* Brand Header */}
-      <View style={styles.brandHeader}>
-        <Image
-          source={images.logo}
-          style={styles.headerLogo}
-          resizeMode="contain"
-        />
-        <Text style={styles.brandTitleText}>GREEN GLOBAL</Text>
-      </View>
-
-      {/* Heading */}
-      <Text style={styles.screenHeading}>Forgot Password?</Text>
-      <Text style={styles.screenDescription}>
-        Enter your registered email address and we'll send you instructions to
-        reset your password.
-      </Text>
-
-      {/* Email Input */}
-      <View style={styles.inputWrapper}>
-        <CustomInput
-          label="Email"
-          value={email}
-          onChangeText={handleEmailChange}
-          placeholder="Enter your registered email"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          leftIcon={<MailIcon size={18} color="#94A3B8" />}
-          error={emailError ?? undefined}
-          accessibilityLabel="Email address input"
-        />
-      </View>
-
-      {/* Success Banner */}
-      {successMessage ? (
-        <View
-          style={styles.successBanner}
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-        >
-          <Text style={styles.successIcon}>✅</Text>
-          <View style={styles.bannerTextContainer}>
-            <Text style={styles.successText}>{successMessage}</Text>
-            <Text style={styles.successHint}>
-              Check your inbox and spam folder for the reset email.
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
-      {/* Error Banner */}
-      {errorMessage ? (
-        <View
-          style={styles.errorBanner}
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-        >
-          <Text style={styles.errorBannerIcon}>⚠️</Text>
-          <Text style={styles.errorBannerText}>{errorMessage}</Text>
-        </View>
-      ) : null}
-
-      {/* Send Reset Link Button */}
-      <CustomButton
-        title={
-          cooldownSeconds > 0
-            ? `Resend in ${cooldownSeconds}s`
-            : 'Send Reset Link'
-        }
-        onPress={handleSendResetLink}
-        loading={isLoading}
-        disabled={isLoading || cooldownSeconds > 0}
-        variant="primary"
-        style={styles.sendButton}
-        textStyle={styles.sendButtonText}
-        testID="send-reset-link-button"
-        accessibilityLabel={
-          cooldownSeconds > 0
-            ? `Resend reset link in ${cooldownSeconds} seconds`
-            : 'Send Reset Link'
-        }
-      />
-
-      {/* Back to Login */}
-      <TouchableOpacity
-        style={styles.backRow}
-        onPress={onBackToLogin}
-        activeOpacity={0.7}
-        disabled={isLoading}
-        accessibilityRole="button"
-        accessibilityLabel="Back to Login"
-        testID="back-to-login-button"
-      >
-        <Text style={styles.backArrow}>←</Text>
-        <Text style={styles.backText}>Back to Login</Text>
-      </TouchableOpacity>
-
-      {/* Security Banner */}
-      <View style={styles.securityRow}>
-        <View style={styles.cyanDot} />
-        <Text style={styles.securityLockIcon}>🔒</Text>
-        <Text style={styles.securityText}>Secure &amp; Encrypted</Text>
-      </View>
-
-      {/* Copyright Footer */}
-      <Text style={styles.copyrightText}>
-        © 2025 Green Global • All Rights Reserved
-      </Text>
-    </View>
-  );
-
-  // -------------------------------------------------------------------------
   // Root render
   // -------------------------------------------------------------------------
   return (
     <View style={styles.rootContainer}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
 
-      {isLandscapeOrWide ? (
-        <View
-          style={[
-            styles.landscapeContainer,
-            { paddingLeft: insets.left, paddingRight: insets.right },
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.keyboardContainer,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight }
+            : null,
+        ]}
+      >
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: insets.top + spacing.lg,
+              paddingBottom: isKeyboardVisible
+                ? spacing.base
+                : insets.bottom + spacing.base,
+              paddingLeft: Math.max(insets.left, spacing.lg),
+              paddingRight: Math.max(insets.right, spacing.lg),
+            },
           ]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
         >
-          {renderHeroBanner()}
-          <ScrollView
-            style={styles.landscapeFormScroll}
-            contentContainerStyle={styles.landscapeFormScrollContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderForm()}
-          </ScrollView>
-        </View>
-      ) : (
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardContainer}
-        >
-          <ScrollView
-            style={styles.portraitScrollView}
-            contentContainerStyle={styles.portraitScrollContent}
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderHeroBanner()}
-            {renderForm()}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      )}
+          <View style={styles.formPanel}>
+            {/* Brand Header */}
+            <View style={styles.brandHeader}>
+              <Image
+                source={images.logo}
+                style={styles.headerLogo}
+                resizeMode="contain"
+              />
+              <Text style={styles.brandTitleText}>NVOCC ONE</Text>
+            </View>
+
+            {/* Heading */}
+            <Text style={styles.screenHeading}>Forgot Password?</Text>
+            <Text style={styles.screenDescription}>
+              Enter your registered email address and we'll send you
+              instructions to reset your password.
+            </Text>
+
+            {/* Email Input */}
+            <View style={styles.inputWrapper}>
+              <CustomInput
+                label="Email"
+                value={email}
+                onFocus={scrollToFormEnd}
+                onChangeText={handleEmailChange}
+                placeholder="Enter your registered email"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                leftIcon={<MailIcon size={18} color="#94A3B8" />}
+                error={emailError ?? undefined}
+                accessibilityLabel="Email address input"
+              />
+            </View>
+
+            {/* Success Banner */}
+            {successMessage ? (
+              <View
+                style={styles.successBanner}
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+              >
+                <Text style={styles.successIcon}>✅</Text>
+                <View style={styles.bannerTextContainer}>
+                  <Text style={styles.successText}>{successMessage}</Text>
+                  <Text style={styles.successHint}>
+                    Check your inbox and spam folder for the reset email.
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Error Banner */}
+            {errorMessage ? (
+              <View
+                style={styles.errorBanner}
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+              >
+                <Text style={styles.errorBannerIcon}>⚠️</Text>
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+            ) : null}
+
+            {/* Send Reset Link Button */}
+            <CustomButton
+              title={
+                cooldownSeconds > 0
+                  ? `Resend in ${cooldownSeconds}s`
+                  : 'Send Reset Link'
+              }
+              onPress={handleSendResetLink}
+              loading={isLoading}
+              disabled={isLoading || cooldownSeconds > 0}
+              variant="primary"
+              style={styles.sendButton}
+              textStyle={styles.sendButtonText}
+              testID="send-reset-link-button"
+              accessibilityLabel={
+                cooldownSeconds > 0
+                  ? `Resend reset link in ${cooldownSeconds} seconds`
+                  : 'Send Reset Link'
+              }
+            />
+
+            {/* Back to Login */}
+            <TouchableOpacity
+              style={styles.backRow}
+              onPress={onBackToLogin}
+              activeOpacity={0.7}
+              disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Back to Login"
+              testID="back-to-login-button"
+            >
+              <Text style={styles.backArrow}>←</Text>
+              <Text style={styles.backText}>Back to Login</Text>
+            </TouchableOpacity>
+
+            {/* Security Banner */}
+            <View style={styles.securityRow}>
+              <View style={styles.cyanDot} />
+              <Text style={styles.securityLockIcon}>🔒</Text>
+              <Text style={styles.securityText}>Secure &amp; Encrypted</Text>
+            </View>
+
+            {/* Copyright Footer */}
+            <Text style={styles.copyrightText}>
+              © 2025 NVOCC One • All Rights Reserved
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 };
 
 // ---------------------------------------------------------------------------
-// Styles — mirroring LoginScreen conventions exactly
+// Styles — mirroring LoginScreen conventions
 // ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
   rootContainer: {
@@ -378,124 +334,28 @@ const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
   },
-  portraitScrollView: {
+  scrollView: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-  portraitScrollContent: {
-    flexGrow: 1,
-  },
-  landscapeContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#FFFFFF',
-  },
-  landscapeFormScroll: {
-    flex: 1.2,
-    backgroundColor: '#FFFFFF',
-  },
-  landscapeFormScrollContent: {
+  scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
+    alignItems: 'center',
   },
 
-  // Hero Panel — identical to LoginScreen
-  heroPanel: {
-    backgroundColor: '#0E7490',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  heroPanelPortrait: {
-    width: '100%',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroPanelLandscape: {
-    flex: 1,
-    height: '100%',
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stripePatternContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    overflow: 'hidden',
-  },
-  diagonalStripe: {
-    position: 'absolute',
-    width: 280,
-    height: 60,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    transform: [{ rotate: '-35deg' }],
-  },
-  heroGraphicRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xl,
-    width: '100%',
-  },
-  shipIllustrationWrapper: {
-    marginLeft: spacing.lg,
-  },
-  heroTextContainer: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  heroHeading1: {
-    fontSize: typography.fontSize['3xl'],
-    fontWeight: typography.fontWeight.bold,
-    color: '#FFFFFF',
-    textAlign: 'center',
-    letterSpacing: 0.3,
-  },
-  heroHeading2: {
-    fontSize: typography.fontSize['4xl'],
-    fontWeight: typography.fontWeight.black,
-    color: '#FFFFFF',
-    textAlign: 'center',
-    marginTop: 2,
-    letterSpacing: 0.3,
-  },
-  heroSubtitle: {
-    fontSize: typography.fontSize.sm + 1,
-    color: 'rgba(255, 255, 255, 0.9)',
-    textAlign: 'center',
-    lineHeight: 21,
-    marginTop: spacing.md,
-    maxWidth: 340,
-    fontWeight: typography.fontWeight.normal,
-  },
-
-  // Form Panel — identical structure to LoginScreen
+  // Form Panel
   formPanel: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  formPanelPortrait: {
     width: '100%',
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-  },
-  formPanelLandscape: {
-    paddingHorizontal: spacing['2xl'],
-    paddingTop: spacing.xl,
-    justifyContent: 'center',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
   },
 
   // Brand Header
   brandHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: spacing.lg,
   },
   headerLogo: {

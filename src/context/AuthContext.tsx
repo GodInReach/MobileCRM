@@ -543,7 +543,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       let branchName =
         (resUser.branch as string) ||
         countryName ||
-        (resUser.role ? String(resUser.role).toUpperCase() : 'GREEN GLOBAL');
+        (resUser.role ? String(resUser.role).toUpperCase() : 'NVOCC ONE');
 
       // Resolve actual GeoLocation name from backend if tenantId is available
       if (tenantId && geoLocationId !== undefined) {

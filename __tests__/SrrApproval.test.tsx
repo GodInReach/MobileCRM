@@ -405,9 +405,46 @@ describe('SRR Approval Service & Mobile UI', () => {
       expect(onDecisionMock).toHaveBeenCalledWith('1052', {
         decision: 'Approve',
         remarks: 'test',
-        validityDate: '25-Aug-2026',
+        validityDate: undefined,
       });
       expect(onCloseMock).toHaveBeenCalled();
+    });
+
+    it('shows visible inline error banner when Reject remarks are empty or API fails', async () => {
+      const onDecisionMock = jest.fn().mockRejectedValueOnce(new Error('Server rejected request'));
+      let tree: ReactTestRenderer.ReactTestRenderer;
+      await act(async () => {
+        tree = ReactTestRenderer.create(
+          <SrrDetailModal
+            visible={true}
+            record={{ ...mockRecord, remarks: '' }}
+            onClose={jest.fn()}
+            onDecision={onDecisionMock}
+          />,
+        );
+      });
+
+      // Empty remarks on Reject shows inline error banner
+      await act(async () => {
+        tree!.root.findByProps({ testID: 'btn-reject' }).props.onPress();
+      });
+      expect(
+        getAllText(tree!.root.findByProps({ testID: 'srr-action-error-banner' })),
+      ).toContain('Please enter remarks for rejecting the SRR.');
+
+      // Enter remarks, press Reject, confirm -> API error shows inline error banner
+      await act(async () => {
+        tree!.root.findByProps({ testID: 'decision-remarks-input' }).props.onChangeText('Too low');
+      });
+      await act(async () => {
+        tree!.root.findByProps({ testID: 'btn-reject' }).props.onPress();
+      });
+      await act(async () => {
+        tree!.root.findByProps({ testID: 'confirm-action-submit' }).props.onPress();
+      });
+      expect(
+        getAllText(tree!.root.findByProps({ testID: 'srr-action-error-banner' })),
+      ).toContain('Server rejected request');
     });
 
     it('hides decision inputs and action buttons when SRR is already Approved', async () => {

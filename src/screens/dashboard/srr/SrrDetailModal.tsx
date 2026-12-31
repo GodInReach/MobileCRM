@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useAppInsets } from '../../../hooks/useAppInsets';
 import { useIsLandscapeOrWide } from '../../../hooks/useIsLandscapeOrWide';
+import { useKeyboardHeight } from '../../../hooks/useKeyboardHeight';
 import {
   CloseIcon,
   ClipboardCheckIcon,
@@ -76,12 +77,33 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
 }) => {
   const insets = useAppInsets();
   const isWide = useIsLandscapeOrWide(760);
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardHeight();
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollToDecisionFields = useCallback(() => {
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 150);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
 
   const [remarks, setRemarks] = useState('');
   const [validityDate, setValidityDate] = useState('');
   const [pendingDecision, setPendingDecision] = useState<
     'Approve' | 'Reject' | 'Requote' | null
   >(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -93,6 +115,7 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
       setValidityDate('');
     }
     setPendingDecision(null);
+    setActionError(null);
   }, [record]);
 
   if (!record) return null;
@@ -101,6 +124,13 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
   const isApproved = record.status === 'Approved';
   const isRejected = record.status === 'Rejected';
 
+  const reportError = (title: string, message: string) => {
+    setActionError(message);
+    if (Platform.OS !== 'web') {
+      Alert.alert(title, message);
+    }
+  };
+
   const handleAction = (decision: 'Approve' | 'Reject' | 'Requote') => {
     if (isApproved || isSubmitting || pendingDecision) {
       return;
@@ -108,14 +138,19 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
     if (decision === 'Reject' && isRejected) {
       return;
     }
+    setActionError(null);
+
     if (decision === 'Reject' && !remarks.trim()) {
-      Alert.alert('Remarks Required', 'Please enter remarks for rejecting the SRR.');
+      reportError('Remarks Required', 'Please enter remarks for rejecting the SRR.');
       return;
     }
     if (decision === 'Requote') {
       const check = validateRequoteValidityDate(validityDate);
       if (!check.valid) {
-        Alert.alert('Invalid Validity Date', check.error || 'Please enter a valid validity date.');
+        reportError(
+          'Invalid Validity Date',
+          check.error || 'Please enter a valid validity date.',
+        );
         return;
       }
     }
@@ -130,16 +165,18 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
     const decision = pendingDecision;
     try {
       setIsSubmitting(true);
+      setActionError(null);
       await onDecision(record.id, {
         decision,
         remarks: remarks.trim() || undefined,
-        validityDate: validityDate.trim() || undefined,
+        validityDate:
+          decision === 'Requote' ? validityDate.trim() || undefined : undefined,
       });
       setPendingDecision(null);
       onClose();
     } catch (err: any) {
       setPendingDecision(null);
-      Alert.alert(
+      reportError(
         'Error',
         err?.message || `Failed to ${decision.toLowerCase()} the SRR.`,
       );
@@ -158,7 +195,12 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
       <View style={styles.safeContainer}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardContainer}
+          style={[
+            styles.keyboardContainer,
+            Platform.OS === 'android' && keyboardHeight > 0
+              ? { paddingBottom: keyboardHeight }
+              : null,
+          ]}
         >
           {/* 1. Clean Enterprise Top Bar */}
           <View
@@ -188,6 +230,7 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
 
           {/* 2. Scrollable Readable Body */}
           <ScrollView
+            ref={scrollViewRef}
             style={styles.scrollView}
             contentContainerStyle={[
               styles.scrollContent,
@@ -637,7 +680,13 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
                       placeholder="Add comments or rejection reason..."
                       placeholderTextColor="#94A3B8"
                       value={remarks}
-                      onChangeText={setRemarks}
+                      onFocus={scrollToDecisionFields}
+                      onChangeText={text => {
+                        setRemarks(text);
+                        if (actionError) {
+                          setActionError(null);
+                        }
+                      }}
                       multiline
                     />
                     <Text style={styles.helperText}>
@@ -652,7 +701,13 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
                         testID="decision-validity-input"
                         style={styles.dateInput}
                         value={validityDate}
-                        onChangeText={setValidityDate}
+                        onFocus={scrollToDecisionFields}
+                        onChangeText={text => {
+                          setValidityDate(text);
+                          if (actionError) {
+                            setActionError(null);
+                          }
+                        }}
                         placeholder="DD-MMM-YYYY or YYYY-MM-DD"
                         placeholderTextColor="#94A3B8"
                       />
@@ -673,9 +728,25 @@ export const SrrDetailModal: React.FC<SrrDetailModalProps> = ({
               testID="srr-decision-action-bar"
               style={[
                 styles.stickyActionBar,
-                { paddingBottom: Math.max(insets.bottom, spacing.md) },
+                {
+                  paddingBottom: isKeyboardVisible
+                    ? spacing.sm
+                    : insets.bottom + spacing.sm,
+                },
               ]}
             >
+              {actionError ? (
+                <View
+                  testID="srr-action-error-banner"
+                  style={[
+                    styles.actionErrorBanner,
+                    isWide && styles.contentInnerWide,
+                  ]}
+                  accessibilityRole="alert"
+                >
+                  <Text style={styles.actionErrorText}>{actionError}</Text>
+                </View>
+              ) : null}
               <View
                 style={[styles.actionBarInner, isWide && styles.contentInnerWide]}
               >
@@ -1443,6 +1514,21 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm + 2,
     alignItems: 'center',
     ...shadows.card,
+  },
+  actionErrorBanner: {
+    width: '100%',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  actionErrorText: {
+    fontSize: 13,
+    fontWeight: typography.fontWeight.semiBold,
+    color: '#B91C1C',
   },
   actionBarInner: {
     width: '100%',

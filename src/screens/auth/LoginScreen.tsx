@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { images } from '../../assets/images';
 import { useAppInsets } from '../../hooks/useAppInsets';
-import { useIsLandscapeOrWide } from '../../hooks/useIsLandscapeOrWide';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { CustomInput } from '../../components/common/CustomInput';
 import { CustomButton } from '../../components/common/CustomButton';
 import { Checkbox } from '../../components/common/Checkbox';
@@ -20,9 +20,7 @@ import {
   MailIcon,
   LockIcon,
   EyeIcon,
-  ShipIllustration,
 } from '../../components/icons/VectorIcons';
-import { GlobeBadge } from '../../components/icons/GlobeBadge';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { useAuth } from '../../context/AuthContext';
 
@@ -33,6 +31,26 @@ interface LoginScreenProps {
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) => {
   const { login } = useAuth();
   const insets = useAppInsets();
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardHeight();
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollToFormEnd = useCallback(() => {
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 150);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,9 +58,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Wide/landscape screen check using physical orientation + keyboard awareness
-  const isLandscapeOrWide = useIsLandscapeOrWide(720);
 
   const handleSignIn = async () => {
     const trimmedEmail = email.trim();
@@ -68,194 +83,144 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
     }
   };
 
-  const renderHeroBanner = () => (
-    <View
-      style={[
-        styles.heroPanel,
-        isLandscapeOrWide ? styles.heroPanelLandscape : styles.heroPanelPortrait,
-        { paddingTop: insets.top + (isLandscapeOrWide ? spacing.xl : spacing.base) },
-      ]}
-    >
-      {/* Subtle angled background accents */}
-      <View style={styles.stripePatternContainer}>
-        <View style={[styles.diagonalStripe, { top: -40, left: 20 }]} />
-        <View style={[styles.diagonalStripe, { top: 60, left: 100 }]} />
-        <View style={[styles.diagonalStripe, { top: 160, left: 180 }]} />
-      </View>
-
-      {/* App Globe Badge and Ship illustration */}
-      <View style={styles.heroGraphicRow}>
-        <GlobeBadge size={54} />
-        <View style={styles.shipIllustrationWrapper}>
-          <ShipIllustration width={95} height={60} />
-        </View>
-      </View>
-
-      {/* Hero Headings */}
-      <View style={styles.heroTextContainer}>
-        <Text style={styles.heroHeading1}>Welcome to</Text>
-        <Text style={styles.heroHeading2}>Green Global</Text>
-        <Text style={styles.heroSubtitle}>
-          Manage your global shipping operations efficiently from container
-          tracking to vessel schedules all in one place.
-        </Text>
-      </View>
-    </View>
-  );
-
-  const renderLoginForm = () => (
-    <View
-      style={[
-        styles.formPanel,
-        isLandscapeOrWide ? styles.formPanelLandscape : styles.formPanelPortrait,
-        { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.base },
-      ]}
-    >
-      {/* Brand Header */}
-      <View style={styles.brandHeader}>
-        <Image
-          source={images.logo}
-          style={styles.headerLogo}
-          resizeMode="contain"
-        />
-        <Text style={styles.brandTitleText}>GREEN GLOBAL</Text>
-      </View>
-
-      {/* Email Input */}
-      <CustomInput
-        label="Email Address"
-        value={email}
-        onChangeText={text => {
-          setEmail(text);
-          if (errorMessage) {
-            setErrorMessage(null);
-          }
-        }}
-        placeholder="Enter Email"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        leftIcon={<MailIcon size={18} color="#94A3B8" />}
-        testID="login-email-input"
-      />
-
-      {/* Password Input */}
-      <CustomInput
-        label="Password"
-        value={password}
-        onChangeText={text => {
-          setPassword(text);
-          if (errorMessage) {
-            setErrorMessage(null);
-          }
-        }}
-        placeholder="Enter password"
-        secureTextEntry={!showPassword}
-        leftIcon={<LockIcon size={18} color="#94A3B8" />}
-        rightIcon={<EyeIcon size={18} color="#94A3B8" visible={showPassword} />}
-        onRightIconPress={() => setShowPassword(!showPassword)}
-        testID="login-password-input"
-      />
-
-      {/* Remember Me & Forgot Password Row */}
-      <View style={styles.optionsRow}>
-        <Checkbox
-          label="Remember me"
-          checked={rememberMe}
-          onToggle={setRememberMe}
-        />
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={onForgotPassword}
-          testID="forgot-password-button"
-          accessibilityRole="button"
-          accessibilityLabel="Forgot password?"
-        >
-          <Text style={styles.forgotPasswordText}>Forgot password?</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Error Banner */}
-      {errorMessage ? (
-        <View
-          style={styles.errorBanner}
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-          testID="login-error-banner"
-        >
-          <Text style={styles.errorBannerIcon}>⚠️</Text>
-          <Text style={styles.errorBannerText}>{errorMessage}</Text>
-        </View>
-      ) : null}
-
-      {/* Sign In Button */}
-      <CustomButton
-        title="Sign In"
-        onPress={handleSignIn}
-        loading={isLoading}
-        disabled={isLoading}
-        variant="success"
-        style={styles.signInButton}
-        textStyle={styles.signInButtonText}
-        testID="login-sign-in-button"
-      />
-
-      {/* Security Banner */}
-      <View style={styles.securityRow}>
-        <View style={styles.cyanDot} />
-        <Text style={styles.securityLockIcon}>🔒</Text>
-        <Text style={styles.securityText}>Secure & Encrypted</Text>
-      </View>
-
-      {/* Copyright Footer */}
-      <Text style={styles.copyrightText}>
-        © 2025 Green Global • All Rights Reserved
-      </Text>
-    </View>
-  );
-
   return (
     <View style={styles.rootContainer}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
 
-      {isLandscapeOrWide ? (
-        // Wide / Landscape View: Full screen edge-to-edge side-by-side
-        <View
-          style={[
-            styles.landscapeContainer,
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.keyboardContainer,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight }
+            : null,
+        ]}
+      >
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
             {
-              paddingLeft: insets.left,
-              paddingRight: insets.right,
+              paddingTop: insets.top + spacing.lg,
+              paddingBottom: isKeyboardVisible
+                ? spacing.base
+                : insets.bottom + spacing.base,
+              paddingLeft: Math.max(insets.left, spacing.lg),
+              paddingRight: Math.max(insets.right, spacing.lg),
             },
           ]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
         >
-          {renderHeroBanner()}
-          <ScrollView
-            style={styles.landscapeFormScroll}
-            contentContainerStyle={styles.landscapeFormScrollContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderLoginForm()}
-          </ScrollView>
-        </View>
-      ) : (
-        // Mobile Portrait View: Full screen width and height
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardContainer}
-        >
-          <ScrollView
-            style={styles.portraitScrollView}
-            contentContainerStyle={styles.portraitScrollContent}
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderHeroBanner()}
-            {renderLoginForm()}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      )}
+          <View style={styles.formPanel}>
+            {/* Brand Header */}
+            <View style={styles.brandHeader}>
+              <Image
+                source={images.logo}
+                style={styles.headerLogo}
+                resizeMode="contain"
+              />
+              <Text style={styles.brandTitleText}>NVOCC ONE</Text>
+            </View>
+
+            {/* Email Input */}
+            <CustomInput
+              label="Email Address"
+              value={email}
+              onFocus={scrollToFormEnd}
+              onChangeText={text => {
+                setEmail(text);
+                if (errorMessage) {
+                  setErrorMessage(null);
+                }
+              }}
+              placeholder="Enter Email"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              leftIcon={<MailIcon size={18} color="#94A3B8" />}
+              testID="login-email-input"
+            />
+
+            {/* Password Input */}
+            <CustomInput
+              label="Password"
+              value={password}
+              onFocus={scrollToFormEnd}
+              onChangeText={text => {
+                setPassword(text);
+                if (errorMessage) {
+                  setErrorMessage(null);
+                }
+              }}
+              placeholder="Enter password"
+              secureTextEntry={!showPassword}
+              leftIcon={<LockIcon size={18} color="#94A3B8" />}
+              rightIcon={
+                <EyeIcon size={18} color="#94A3B8" visible={showPassword} />
+              }
+              onRightIconPress={() => setShowPassword(!showPassword)}
+              testID="login-password-input"
+            />
+
+            {/* Remember Me & Forgot Password Row */}
+            <View style={styles.optionsRow}>
+              <Checkbox
+                label="Remember me"
+                checked={rememberMe}
+                onToggle={setRememberMe}
+              />
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={onForgotPassword}
+                testID="forgot-password-button"
+                accessibilityRole="button"
+                accessibilityLabel="Forgot password?"
+              >
+                <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Error Banner */}
+            {errorMessage ? (
+              <View
+                style={styles.errorBanner}
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+                testID="login-error-banner"
+              >
+                <Text style={styles.errorBannerIcon}>⚠️</Text>
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+            ) : null}
+
+            {/* Sign In Button */}
+            <CustomButton
+              title="Sign In"
+              onPress={handleSignIn}
+              loading={isLoading}
+              disabled={isLoading}
+              variant="success"
+              style={styles.signInButton}
+              textStyle={styles.signInButtonText}
+              testID="login-sign-in-button"
+            />
+
+            {/* Security Banner */}
+            <View style={styles.securityRow}>
+              <View style={styles.cyanDot} />
+              <Text style={styles.securityLockIcon}>🔒</Text>
+              <Text style={styles.securityText}>Secure & Encrypted</Text>
+            </View>
+
+            {/* Copyright Footer */}
+            <Text style={styles.copyrightText}>
+              © 2025 NVOCC One • All Rights Reserved
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 };
@@ -268,119 +233,24 @@ const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
   },
-  portraitScrollView: {
+  scrollView: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-  portraitScrollContent: {
-    flexGrow: 1,
-  },
-  landscapeContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#FFFFFF',
-  },
-  landscapeFormScroll: {
-    flex: 1.2,
-    backgroundColor: '#FFFFFF',
-  },
-  landscapeFormScrollContent: {
+  scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-  },
-  heroPanel: {
-    backgroundColor: '#0E7490',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  heroPanelPortrait: {
-    width: '100%',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroPanelLandscape: {
-    flex: 1,
-    height: '100%',
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  stripePatternContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    overflow: 'hidden',
-  },
-  diagonalStripe: {
-    position: 'absolute',
-    width: 280,
-    height: 60,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    transform: [{ rotate: '-35deg' }],
-  },
-  heroGraphicRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xl,
-    width: '100%',
-  },
-  shipIllustrationWrapper: {
-    marginLeft: spacing.lg,
-  },
-  heroTextContainer: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  heroHeading1: {
-    fontSize: typography.fontSize['3xl'],
-    fontWeight: typography.fontWeight.bold,
-    color: '#FFFFFF',
-    textAlign: 'center',
-    letterSpacing: 0.3,
-  },
-  heroHeading2: {
-    fontSize: typography.fontSize['4xl'],
-    fontWeight: typography.fontWeight.black,
-    color: '#FFFFFF',
-    textAlign: 'center',
-    marginTop: 2,
-    letterSpacing: 0.3,
-  },
-  heroSubtitle: {
-    fontSize: typography.fontSize.sm + 1,
-    color: 'rgba(255, 255, 255, 0.9)',
-    textAlign: 'center',
-    lineHeight: 21,
-    marginTop: spacing.md,
-    maxWidth: 340,
-    fontWeight: typography.fontWeight.normal,
   },
   formPanel: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  formPanelPortrait: {
     width: '100%',
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-  },
-  formPanelLandscape: {
-    paddingHorizontal: spacing['2xl'],
-    paddingTop: spacing.xl,
-    justifyContent: 'center',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
   },
   brandHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: spacing.xl,
   },
   headerLogo: {

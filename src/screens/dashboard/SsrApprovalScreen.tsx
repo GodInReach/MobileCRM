@@ -19,6 +19,7 @@ import {
   ChevronDownIcon,
   CheckmarkIcon,
   PinIcon,
+  PinSmallIcon,
   LogoutIcon,
 } from '../../components/icons/VectorIcons';
 import { SrrMetricsHeader } from './srr/SrrMetricsHeader';
@@ -57,6 +58,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({
   const [pageSize, setPageSize] = useState(10);
   const [pageSizeMenuVisible, setPageSizeMenuVisible] = useState(false);
   const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
+  const [stickySrrColumn, setStickySrrColumn] = useState(false);
   const [metrics, setMetrics] = useState<SrrMetrics>({
     pending: 0,
     approved: 0,
@@ -409,6 +411,23 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({
             </TouchableOpacity>
           )}
           <TouchableOpacity
+            testID="srr-sticky-srr-toggle"
+            style={[
+              styles.stickyToggleBtn,
+              stickySrrColumn && styles.stickyToggleBtnActive,
+            ]}
+            onPress={() => setStickySrrColumn(prev => !prev)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle sticky SRR No column"
+            accessibilityState={{ selected: stickySrrColumn }}
+          >
+            <PinSmallIcon
+              size={14}
+              color={stickySrrColumn ? colors.brandGreenDark : '#475569'}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
             testID="srr-filter-cycle-btn"
             style={styles.filterIconBtn}
             onPress={() => {
@@ -462,6 +481,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({
             onRefresh={onRefresh}
             onRecordPress={handleRecordPress}
             flatListRef={flatListRef}
+            stickySrrNo={stickySrrColumn}
           />
 
           {effectiveTotalRecords > 0 && (
@@ -469,7 +489,7 @@ export const SsrApprovalScreen: React.FC<SsrApprovalScreenProps> = ({
               testID="srr-pagination-bar"
               style={[
                 styles.paginationBar,
-                { paddingBottom: Math.max(insets.bottom, spacing.sm) },
+                { paddingBottom: insets.bottom + spacing.sm },
               ]}
             >
               {/* Rows per page selector */}
@@ -756,6 +776,21 @@ const styles = StyleSheet.create({
     padding: spacing.xs,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  stickyToggleBtn: {
+    marginLeft: spacing.xs,
+    width: 30,
+    height: 30,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stickyToggleBtnActive: {
+    backgroundColor: '#DCFCE7',
+    borderColor: colors.brandGreen,
   },
   filterIconBtn: {
     marginLeft: spacing.xs,

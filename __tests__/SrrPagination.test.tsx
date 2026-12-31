@@ -260,4 +260,99 @@ describe('SrrApprovalScreen Pagination', () => {
       getAllText(tree!.root.findByProps({ testID: 'srr-page-size-trigger' })),
     ).toBe('20');
   });
+
+  it('toggles sticky SRR No column when button near filter icon is pressed', async () => {
+    (globalThis.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        dashboard: { Pending: 0, Approved: 2, Rejected: 0, Requoted: 0 },
+        list: makeBackendList(1, 2),
+        total: 2,
+        page: 1,
+        pageSize: 10,
+      }),
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(<SsrApprovalScreen />);
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'srr-sticky-column' }),
+    ).toHaveLength(0);
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'srr-sticky-srr-toggle' }).props.onPress();
+    });
+
+    expect(
+      tree!.root.findByProps({ testID: 'srr-sticky-column' }),
+    ).toBeDefined();
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'srr-sticky-srr-toggle' }).props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'srr-sticky-column' }),
+    ).toHaveLength(0);
+  });
+
+  it('sorts ascending on column header press and reverses on second press', async () => {
+    (globalThis.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        dashboard: { Pending: 0, Approved: 2, Rejected: 0, Requoted: 0 },
+        list: [
+          {
+            Id: 1,
+            SRRNumber: 'SRR-B',
+            PrincipalName: 'ZEBRA LINE',
+            ServiceType: 'FCL',
+            StatusId: 1,
+            ApprovedBy: 'Vizoroz',
+            ApprovedDateTime: '2026-09-25T00:00:00Z',
+          },
+          {
+            Id: 2,
+            SRRNumber: 'SRR-A',
+            PrincipalName: 'ALPHA LINE',
+            ServiceType: 'FCL',
+            StatusId: 1,
+            ApprovedBy: 'Archana',
+            ApprovedDateTime: '2026-08-13T00:00:00Z',
+          },
+        ],
+        total: 2,
+        page: 1,
+        pageSize: 10,
+      }),
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(<SsrApprovalScreen />);
+    });
+
+    // Sort by Principal ascending -> ALPHA before ZEBRA
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'srr-sort-principal' }).props.onPress();
+    });
+    let tableText = getAllText(tree!.root.findByType(SrrRecordsTable));
+    expect(tableText).toContain('Principal ▲');
+    expect(tableText.indexOf('ALPHA LINE')).toBeLessThan(
+      tableText.indexOf('ZEBRA LINE'),
+    );
+
+    // Press again -> descending -> ZEBRA before ALPHA
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'srr-sort-principal' }).props.onPress();
+    });
+    tableText = getAllText(tree!.root.findByType(SrrRecordsTable));
+    expect(tableText).toContain('Principal ▼');
+    expect(tableText.indexOf('ZEBRA LINE')).toBeLessThan(
+      tableText.indexOf('ALPHA LINE'),
+    );
+  });
 });

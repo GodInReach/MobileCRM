@@ -16,6 +16,7 @@ import {
   ChevronRightIcon,
   ChevronDownIcon,
   SsrIcon,
+  CloseIcon,
 } from '../../../components/icons/VectorIcons';
 import { LocationChip } from './LocationChip';
 import { UserProfileCard } from './UserProfileCard';
@@ -30,6 +31,7 @@ interface SidebarProps {
   onNavigate: (route: DashboardRoute) => void;
   onCloseMobileDrawer?: () => void;
   onOpenLocationModal?: () => void;
+  isMobileDrawer?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -37,6 +39,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
   onCloseMobileDrawer,
   onOpenLocationModal,
+  isMobileDrawer = false,
 }) => {
   const insets = useAppInsets();
   const { user } = useAuth();
@@ -73,21 +76,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <View
       style={[
         styles.container,
+        isMobileDrawer && styles.containerMobileDrawer,
         {
           paddingTop: Math.max(insets.top, spacing.base),
-          paddingBottom: Math.max(insets.bottom, spacing.md),
+          paddingBottom: insets.bottom + spacing.sm,
         },
       ]}
     >
 
       {/* Top Branding */}
       <View style={styles.header}>
-        <Image
-          source={images.logo}
-          style={styles.logoImage}
-          resizeMode="contain"
-        />
-        <Text style={styles.brandTitle}>GREEN GLOBAL</Text>
+        <View style={styles.headerBrandGroup}>
+          <Image
+            source={images.logo}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
+          <Text style={styles.brandTitle}>NVOCC ONE</Text>
+        </View>
+        {onCloseMobileDrawer ? (
+          <TouchableOpacity
+            testID="sidebar-collapse-btn"
+            style={styles.collapseBtn}
+            onPress={onCloseMobileDrawer}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Hide sidebar"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <CloseIcon size={14} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Menu Search Box */}
@@ -239,12 +258,29 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     justifyContent: 'space-between',
   },
+  containerMobileDrawer: {
+    borderRightWidth: 0,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.md,
+  },
+  headerBrandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  collapseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: borderRadius.sm,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   logoImage: {
     width: 38,

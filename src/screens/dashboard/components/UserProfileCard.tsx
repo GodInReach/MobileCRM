@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { images } from '../../../assets/images';
 import {
-  InfoIcon,
   ChevronUpIcon,
   ChevronDownIcon,
   LogoutIcon,
@@ -29,7 +28,14 @@ export const UserProfileCard: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.profileRow}>
+      <TouchableOpacity
+        testID="profile-menu-toggle-btn"
+        style={styles.profileRow}
+        onPress={() => setMenuVisible(prev => !prev)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`${displayName} account menu`}
+      >
         {/* Avatar */}
         <Image
           source={images.logo}
@@ -47,30 +53,15 @@ export const UserProfileCard: React.FC = () => {
           </Text>
         </View>
 
-        {/* Action Controls */}
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity
-            testID="profile-menu-info-btn"
-            style={styles.actionBtn}
-            onPress={() => setMenuVisible(true)}
-            activeOpacity={0.7}
-          >
-            <InfoIcon size={16} color={colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            testID="profile-menu-toggle-btn"
-            style={styles.actionBtn}
-            onPress={() => setMenuVisible(!menuVisible)}
-            activeOpacity={0.7}
-          >
-            {menuVisible ? (
-              <ChevronDownIcon size={12} color={colors.textMuted} />
-            ) : (
-              <ChevronUpIcon size={12} color={colors.textMuted} />
-            )}
-          </TouchableOpacity>
+        {/* Toggle Arrow */}
+        <View style={styles.arrowContainer}>
+          {menuVisible ? (
+            <ChevronDownIcon size={12} color={colors.textMuted} />
+          ) : (
+            <ChevronUpIcon size={12} color={colors.textMuted} />
+          )}
         </View>
-      </View>
+      </TouchableOpacity>
 
       {/* User Options Dropdown / Modal */}
       <Modal
@@ -128,6 +119,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.md,
   },
   avatar: {
     width: 38,
@@ -152,12 +145,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginTop: 1,
   },
-  actionsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  actionBtn: {
+  arrowContainer: {
     padding: spacing.xs,
     justifyContent: 'center',
     alignItems: 'center',

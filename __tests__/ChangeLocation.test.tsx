@@ -216,7 +216,7 @@ describe('Workspace Selection & LocationChip Feature', () => {
     expect(authRef.current!.activeAgents).toEqual([]);
   });
 
-  it('opens Workspace Selection automatically on DashboardLayout launch', async () => {
+  it('does NOT auto-open Workspace Selection on DashboardLayout launch and uses last used location directly', async () => {
     const authRef: { current: AuthContextType | null } = { current: null };
     let tree: ReactTestRenderer.ReactTestRenderer;
 
@@ -240,13 +240,11 @@ describe('Workspace Selection & LocationChip Feature', () => {
     });
     await loginHarness(authRef);
 
-    const modal = tree!.root.findByProps({ testID: 'change-location-modal' });
-    expect(modal).toBeDefined();
-    const modalText = getAllText(modal);
-    expect(modalText).toContain('Workspace Selection');
-    expect(modalText).toContain('Choose your location and agent');
-    expect(modalText).toContain('CHENNAI');
-    expect(modalText).toContain('GREEN GLOBAL TRANSPORT SOLUTIONS');
+    expect(
+      tree!.root.findAllByProps({ testID: 'change-location-modal' }),
+    ).toHaveLength(0);
+    expect(authRef.current!.user?.geoLocationId).toBe(1);
+    expect(authRef.current!.user?.location).toBe('CHENNAI');
   });
 
   it('opens Workspace Selection when LocationChip is clicked, shows agent name, and syncs on Confirm', async () => {

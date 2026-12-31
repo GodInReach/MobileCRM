@@ -37,7 +37,7 @@ export const ConfirmLogoutModal: React.FC<ConfirmLogoutModalProps> = ({
               </View>
               <Text style={styles.title}>Sign Out</Text>
               <Text style={styles.message}>
-                Are you sure you want to sign out of Green Global?
+                Are you sure you want to sign out of NVOCC One?
               </Text>
               <View style={styles.btnRow}>
                 <TouchableOpacity

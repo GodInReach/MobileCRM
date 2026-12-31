@@ -242,9 +242,18 @@ describe('Login Feature & API Integration', () => {
       'SecurePass123!',
     );
 
-    // SRR Approval screen should now be rendered as the only page with user's location
-    const text = getAllText(tree!.root);
+    // SRR Approval screen renders with sidebar initially hidden and expand button shown
+    let text = getAllText(tree!.root);
     expect(text).toContain('SRR Approval');
+    const expandBtn = tree!.root.findByProps({ testID: 'mobile-drawer-toggle' });
+    expect(expandBtn).toBeDefined();
+
+    // Tapping expand button opens the sidebar showing user & location
+    await act(async () => {
+      expandBtn.props.onPress();
+    });
+    text = getAllText(tree!.root);
+    expect(text).toContain('Enterprise Captain');
     expect(text).toContain('SINGAPORE');
   });
 });

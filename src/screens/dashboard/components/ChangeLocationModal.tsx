@@ -20,6 +20,7 @@ import {
 } from '../../../components/icons/VectorIcons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../../theme';
 import { useAuth, resolveAuthorizedAgentsForLocation } from '../../../context/AuthContext';
+import { useAppInsets } from '../../../hooks/useAppInsets';
 import {
   fetchAuthorizedUserLocationsApi,
   fetchActiveAgentsApi,
@@ -77,6 +78,7 @@ export const ChangeLocationModal: React.FC<ChangeLocationModalProps> = ({
     activeAgents: contextAgents,
     setActiveGeoLocation,
   } = useAuth();
+  const insets = useAppInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [locations, setLocations] = useState<GeoLocationOption[]>([]);
@@ -328,7 +330,12 @@ export const ChangeLocationModal: React.FC<ChangeLocationModalProps> = ({
       onRequestClose={onClose}
     >
       <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.overlay}>
+        <View
+          style={[
+            styles.overlay,
+            { paddingBottom: Math.max(insets.bottom, spacing.base) },
+          ]}
+        >
           <TouchableWithoutFeedback>
             <View
               testID="change-location-modal"
