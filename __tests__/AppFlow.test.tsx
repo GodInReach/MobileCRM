@@ -8,7 +8,7 @@ import { SsrApprovalScreen } from '../src/screens/dashboard/SsrApprovalScreen';
 import { LoginScreen } from '../src/screens/auth/LoginScreen';
 import { AuthProvider } from '../src/context/AuthContext';
 
-describe('NVOCC One Enterprise UI & Navigation', () => {
+describe('ERP NVOCC Enterprise UI & Navigation', () => {
   beforeEach(() => {
     jest.useFakeTimers();
   });
@@ -36,9 +36,9 @@ describe('NVOCC One Enterprise UI & Navigation', () => {
     });
 
     const json = JSON.stringify(tree!.toJSON());
-    expect(json).toContain('NVOCC ONE');
+    expect(json).toContain('ERP NVOCC');
     expect(json).not.toContain('Welcome to');
-    expect(json).toContain('NVOCC One');
+    expect(json).toContain('ERP NVOCC');
     expect(json).not.toContain('grow@vizoroz.com');
     expect(json).not.toContain('GreenGlobal2025!');
     expect(json).toContain('Enter Email');
@@ -48,7 +48,7 @@ describe('NVOCC One Enterprise UI & Navigation', () => {
     expect(json).toContain('Forgot password?');
     expect(json).toContain('Sign In');
     expect(json).toContain('Secure & Encrypted');
-    expect(json).toContain('2025 NVOCC One');
+    expect(json).toContain('2025 ERP NVOCC');
   });
 
   it('renders Sidebar with Home, Export, Location, and User profile', async () => {
@@ -64,7 +64,7 @@ describe('NVOCC One Enterprise UI & Navigation', () => {
     });
 
     const json = JSON.stringify(tree!.toJSON());
-    expect(json).toContain('NVOCC ONE');
+    expect(json).toContain('ERP NVOCC');
     expect(json).toContain('Search menu items...');
     expect(json).toContain('Home');
     expect(json).toContain('Export');

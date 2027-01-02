@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { LogoutIcon } from '../icons/VectorIcons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { ENV } from '../../config/env';
 
 interface ConfirmLogoutModalProps {
   visible: boolean;
@@ -37,7 +38,7 @@ export const ConfirmLogoutModal: React.FC<ConfirmLogoutModalProps> = ({
               </View>
               <Text style={styles.title}>Sign Out</Text>
               <Text style={styles.message}>
-                Are you sure you want to sign out of NVOCC One?
+                Are you sure you want to sign out of {ENV.APP_NAME}?
               </Text>
               <View style={styles.btnRow}>
                 <TouchableOpacity

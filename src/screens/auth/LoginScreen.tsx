@@ -22,6 +22,7 @@ import {
   EyeIcon,
 } from '../../components/icons/VectorIcons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { ENV } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
 
 interface LoginScreenProps {
@@ -122,7 +123,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
                 style={styles.headerLogo}
                 resizeMode="contain"
               />
-              <Text style={styles.brandTitleText}>NVOCC ONE</Text>
+              <Text style={styles.brandTitleText}>{ENV.APP_NAME}</Text>
             </View>
 
             {/* Email Input */}
@@ -216,7 +217,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onForgotPassword }) =>
 
             {/* Copyright Footer */}
             <Text style={styles.copyrightText}>
-              © 2025 NVOCC One • All Rights Reserved
+              {`© 2025 ${ENV.APP_NAME} • All Rights Reserved`}
             </Text>
           </View>
         </ScrollView>

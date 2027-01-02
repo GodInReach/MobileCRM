@@ -6,6 +6,7 @@ import React, {
   useRef,
   useEffect,
 } from 'react';
+import { ENV } from '../config/env';
 import {
   User,
   AuthContextType,
@@ -543,7 +544,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       let branchName =
         (resUser.branch as string) ||
         countryName ||
-        (resUser.role ? String(resUser.role).toUpperCase() : 'NVOCC ONE');
+        (resUser.role ? String(resUser.role).toUpperCase() : ENV.APP_NAME);
 
       // Resolve actual GeoLocation name from backend if tenantId is available
       if (tenantId && geoLocationId !== undefined) {

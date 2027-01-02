@@ -1,12 +1,12 @@
 import { cipherService } from './cipherService';
+import { ENV } from '../config/env';
 import {
   GeoLocationOption,
   FeatureRoleAccessItem,
   ActiveAgentItem,
 } from '../types';
 
-export const API_BASE_URL =
-  'https://ggt-api.icyforest-a77494ac.southeastasia.azurecontainerapps.io';
+export const API_BASE_URL = ENV.API_BASE_URL;
 
 export interface SessionConfig {
   timeout_minutes: number;

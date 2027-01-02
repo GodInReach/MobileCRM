@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ENV } from '../config/env';
 import { User } from '../types';
 
 export const AUTH_SESSION_KEY = '@mobilecrm/auth_session_v1';
-export const REMEMBER_ME_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+export const REMEMBER_ME_DURATION_MS =
+  ENV.REMEMBER_ME_DAYS * 24 * 60 * 60 * 1000;
 
 export interface StoredSession {
   user: User;

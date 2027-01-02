@@ -1,5 +1,6 @@
 /* eslint-disable no-bitwise */
 import CryptoJS from 'crypto-js';
+import { ENV } from '../config/env';
 
 // Polyfill WordArray.random for React Native where native crypto module may not be present
 if (typeof CryptoJS !== 'undefined' && CryptoJS.lib && CryptoJS.lib.WordArray) {
@@ -17,7 +18,7 @@ if (typeof CryptoJS !== 'undefined' && CryptoJS.lib && CryptoJS.lib.WordArray) {
   };
 }
 
-const SECRET_KEY = 'greenglobalggt';
+const SECRET_KEY = ENV.CIPHER_SECRET_KEY;
 
 export const cipherService = {
   encrypt(text: string): string {

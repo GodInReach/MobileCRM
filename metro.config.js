@@ -1,4 +1,5 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
+const { getEnvHash } = require('./scripts/loadEnv');
 
 /**
  * Metro configuration
@@ -6,6 +7,8 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
  *
  * @type {import('@react-native/metro-config').MetroConfig}
  */
-const config = {};
+const config = {
+  cacheVersion: getEnvHash(),
+};
 
 module.exports = mergeConfig(getDefaultConfig(__dirname), config);

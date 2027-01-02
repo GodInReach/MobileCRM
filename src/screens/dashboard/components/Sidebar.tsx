@@ -25,6 +25,7 @@ import { colors, typography, spacing, borderRadius } from '../../../theme';
 import { DashboardRoute } from '../../../types';
 import { useAppInsets } from '../../../hooks/useAppInsets';
 import { useAuth } from '../../../context/AuthContext';
+import { ENV } from '../../../config/env';
 
 interface SidebarProps {
   currentRoute: DashboardRoute;
@@ -92,7 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={styles.logoImage}
             resizeMode="contain"
           />
-          <Text style={styles.brandTitle}>NVOCC ONE</Text>
+          <Text style={styles.brandTitle}>{ENV.APP_NAME}</Text>
         </View>
         {onCloseMobileDrawer ? (
           <TouchableOpacity
